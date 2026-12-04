@@ -1,6 +1,9 @@
 // Cubers relay server: one public room. Clients own their position; the server
 // just relays state, assigns ids, validates input and rate-limits chat.
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 8080;
@@ -14,7 +17,19 @@ const players = new Map();      // id -> player
 let nextId = 1;
 let dirty = false;
 
+// The game page itself (game.html) is served at /game so players always get the latest version.
+let gameRaw = null, gameGz = null;
+try { gameRaw = fs.readFileSync(path.join(__dirname, 'game.html')); gameGz = zlib.gzipSync(gameRaw, { level: 9 }); } catch (e) { console.log('game.html not found'); }
+
 const server = http.createServer((req, res) => {
+  const url = (req.url || '/').split('?')[0];
+  if (url === '/game' && gameRaw) {
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    const h = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*', 'Vary': 'Accept-Encoding' };
+    if (gz) h['Content-Encoding'] = 'gzip';
+    res.writeHead(200, h);
+    return res.end(gz ? gameGz : gameRaw);
+  }
   // Health check (Render pings this; also handy for waking the server up)
   res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
   res.end(JSON.stringify({ ok: true, game: 'cubers', players: players.size }));
