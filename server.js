@@ -30,6 +30,24 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, h);
     return res.end(gz ? gameGz : gameRaw);
   }
+  // Music files in /music (supports Range requests so browsers can stream/seek)
+  if (url.startsWith('/music/')) {
+    const name = path.basename(url);
+    const fp = path.join(__dirname, 'music', name);
+    if (!/^[\w.-]+\.(mp3|ogg)$/i.test(name) || !fs.existsSync(fp)) { res.writeHead(404, { 'Access-Control-Allow-Origin': '*' }); return res.end('not found'); }
+    const size = fs.statSync(fp).size, type = name.endsWith('.ogg') ? 'audio/ogg' : 'audio/mpeg';
+    const base = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' };
+    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? parseInt(m[1], 10) : Math.max(0, size - parseInt(m[2], 10));
+      let end = m[1] && m[2] ? Math.min(parseInt(m[2], 10), size - 1) : size - 1;
+      if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': 'bytes */' + size }); return res.end(); }
+      res.writeHead(206, { ...base, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+      return fs.createReadStream(fp, { start, end }).pipe(res);
+    }
+    res.writeHead(200, { ...base, 'Content-Length': size });
+    return fs.createReadStream(fp).pipe(res);
+  }
   // Health check (Render pings this; also handy for waking the server up)
   res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
   res.end(JSON.stringify({ ok: true, game: 'cubers', players: players.size }));
