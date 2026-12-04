@@ -66,10 +66,11 @@
   #chatSend { font-size:14px; font-weight:600; border:none; border-radius:999px; background:#fff; color:#2b2b33; padding:0 16px; cursor:pointer; }
   #chatBtn { pointer-events:auto; align-self:flex-start; font-size:13px; font-weight:600; color:#fff; background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:999px; padding:7px 15px; cursor:pointer; }
   #chatBtn.hide { display:none; }
-  #nowPlaying { position:absolute; bottom:22px; left:50%; transform:translate(-50%,16px); opacity:0; transition:opacity .8s, transform .8s; background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--line); border-radius:999px; padding:9px 20px; font-size:14px; white-space:nowrap; display:flex; gap:10px; align-items:center; }
-  #nowPlaying.show { opacity:1; transform:translate(-50%,0); }
-  #nowPlaying .note { font-size:17px; opacity:.85; }
-  #nowPlaying small { opacity:.6; font-size:12px; }
+  #nowPlaying { position:absolute; top:54px; left:50%; transform:translate(-50%,-6px); opacity:0; transition:opacity 1s, transform 1s; background:rgba(24,24,32,.4); border-radius:999px; padding:4px 14px; font-size:12px; white-space:nowrap; display:flex; gap:7px; align-items:center; }
+  #nowPlaying.show { opacity:.85; transform:translate(-50%,0); }
+  #nowPlaying .note { font-size:13px; opacity:.8; }
+  #nowPlaying b { font-weight:600; }
+  #nowPlaying small { opacity:.6; font-size:11px; }
   #keys { position:absolute; bottom:16px; right:16px; font-size:12px; opacity:.5; text-align:right; transition:opacity 1.5s; text-shadow:0 1px 3px rgba(0,0,0,.6); }
   #keys.gone { opacity:0; }
 </style>
@@ -463,7 +464,7 @@ function stepCheck(p, isSelf) {
 
 
 /* =====================================================================
-   Music: a track drifts in every couple of minutes, plays once, fades out
+   Music: a track drifts in every couple of minutes and plays once
    ===================================================================== */
 const TRACKS = [
   { file: 'chill-out.mp3', title: 'Chill out', artist: 'TunaFishee', album: 'Cubers OST' }
@@ -484,9 +485,9 @@ const music = {
     const a = this.el = new Audio(MUSIC_BASE + t.file);
     a.preload = 'auto'; a.volume = 0; this.frac = 0;
     let fadingOut = false;
-    a.addEventListener('canplay', () => { this.fade(a, 1, 3000); }, { once: true });
+    a.addEventListener('canplay', () => { this.fade(a, 1, 500); }, { once: true });
     a.addEventListener('timeupdate', () => {
-      if (!fadingOut && a.duration && a.currentTime > a.duration - 3.2) { fadingOut = true; this.fade(a, 0, 3000); }
+      if (!fadingOut && a.duration && a.currentTime > a.duration - 0.6) { fadingOut = true; this.fade(a, 0, 500); }
     });
     const next = () => { if (this.el === a) this.el = null; this.timer = setTimeout(() => this.play(), MUSIC_GAP[0] + Math.random() * (MUSIC_GAP[1] - MUSIC_GAP[0])); };
     a.addEventListener('ended', next, { once: true });
@@ -506,7 +507,7 @@ const music = {
   toast(t) {
     $('npTitle').textContent = t.title; $('npArtist').textContent = t.artist + ' · ' + t.album;
     const n = $('nowPlaying'); n.classList.add('show'); clearTimeout(this.toastT);
-    this.toastT = setTimeout(() => n.classList.remove('show'), 7000);
+    this.toastT = setTimeout(() => n.classList.remove('show'), 5000);
   }
 };
 
