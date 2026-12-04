@@ -385,7 +385,7 @@ function setStatus(t, ok) {
 
 
 /* =====================================================================
-   Audio (all synthesized, no files). Swap in your own later.
+   Audio (synthesized). Ambience is just quiet room air, no melody.
    ===================================================================== */
 const audio = {
   ctx: null, master: null, noise: null, muted: false, started: false,
@@ -410,27 +410,6 @@ const audio = {
     const ag = c.createGain(); ag.gain.value = 0.06;
     const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 0.03;
     lfo.connect(lg); lg.connect(ag.gain); air.connect(lp); lp.connect(ag); ag.connect(bus); air.start(); lfo.start();
-    // warm pad: a few slow, slightly detuned sines
-    [[110, 0.05], [164.8, 0.035], [220.5, 0.03], [277.2, 0.018]].forEach(([f, v], i) => {
-      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f;
-      const g = c.createGain(); g.gain.value = v;
-      const t = c.createOscillator(), tg = c.createGain(); t.frequency.value = 0.05 + i * 0.023; tg.gain.value = v * 0.6;
-      t.connect(tg); tg.connect(g.gain); o.connect(g); g.connect(bus); o.start(); t.start();
-    });
-    // occasional soft chime (pentatonic), long decay, with a little echo
-    const echo = c.createDelay(1); echo.delayTime.value = 0.42; const fb = c.createGain(); fb.gain.value = 0.35;
-    echo.connect(fb); fb.connect(echo); echo.connect(bus);
-    const notes = [392, 440, 523.25, 587.33, 659.25, 783.99];
-    const chime = () => {
-      if (this.ctx) {
-        const f = notes[(Math.random() * notes.length) | 0], t0 = c.currentTime;
-        const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f;
-        const g = c.createGain(); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.05, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t0 + 3.2);
-        o.connect(g); g.connect(bus); g.connect(echo); o.start(t0); o.stop(t0 + 3.4);
-      }
-      setTimeout(chime, 7000 + Math.random() * 9000);
-    };
-    setTimeout(chime, 3000);
   },
   step(vol, pan) {
     if (!this.started || this.muted || vol <= 0.01) return;
@@ -469,12 +448,12 @@ function stepCheck(p, isSelf) {
 const TRACKS = [
   { file: 'chill-out.mp3', title: 'Chill out', artist: 'TunaFishee', album: 'Cubers OST' }
 ];
-const MUSIC_VOL = 0.5;                 // peak volume of a track (0-1), on top of the sound button
+const MUSIC_VOL = 0.3;                 // peak volume of a track (0-1), on top of the sound button
 const MUSIC_FIRST_DELAY = 20000;       // ms after joining before the first track
 const MUSIC_GAP = [100000, 170000];    // random quiet gap between tracks (ms)
 const MUSIC_BASE = SERVER.replace(/^ws/, 'http').replace(/\/+$/, '') + '/music/';
 const music = {
-  el: null, idx: 0, timer: 0, fadeT: 0, started: false, frac: 0,
+  el: null, idx: 0, timer: 0, started: false, frac: 0,
   start() {
     if (this.started) return; this.started = true;
     this.timer = setTimeout(() => this.play(), MUSIC_FIRST_DELAY);
@@ -484,24 +463,11 @@ const music = {
     const t = TRACKS[this.idx++ % TRACKS.length];
     const a = this.el = new Audio(MUSIC_BASE + t.file);
     a.preload = 'auto'; a.volume = 0; this.frac = 0;
-    let fadingOut = false;
-    a.addEventListener('canplay', () => { this.fade(a, 1, 500); }, { once: true });
-    a.addEventListener('timeupdate', () => {
-      if (!fadingOut && a.duration && a.currentTime > a.duration - 0.6) { fadingOut = true; this.fade(a, 0, 500); }
-    });
+    a.addEventListener('canplay', () => { this.frac = 1; a.volume = this.vol(); }, { once: true });
     const next = () => { if (this.el === a) this.el = null; this.timer = setTimeout(() => this.play(), MUSIC_GAP[0] + Math.random() * (MUSIC_GAP[1] - MUSIC_GAP[0])); };
     a.addEventListener('ended', next, { once: true });
     a.addEventListener('error', next, { once: true });
     a.play().then(() => this.toast(t)).catch(() => next());
-  },
-  fade(a, to, ms) {   // `to` is a fraction (0-1) of the music volume
-    clearInterval(this.fadeT);
-    const from = this.frac, t0 = performance.now();
-    this.fadeT = setInterval(() => {
-      const k = Math.min(1, (performance.now() - t0) / ms);
-      this.frac = from + (to - from) * k; a.volume = Math.max(0, Math.min(1, this.frac * this.vol()));
-      if (k >= 1) clearInterval(this.fadeT);
-    }, 50);
   },
   refreshMute() { if (this.el) this.el.volume = Math.max(0, Math.min(1, this.frac * this.vol())); },
   toast(t) {
