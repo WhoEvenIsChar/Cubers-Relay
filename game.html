@@ -384,13 +384,19 @@ addEventListener('keydown', e => {
   }
   if (!inGame) return;
   if (e.key === 'Enter' || e.key.toLowerCase() === 't' || e.key === '/') { e.preventDefault(); openChat(); return; }
-  const k = e.key.toLowerCase();
+  const k = keyName(e);
+  if (e.ctrlKey || e.metaKey || e.altKey) return;      // shortcuts like Cmd+D swallow the key-up, which left the key stuck
   if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) { keys[k] = true; e.preventDefault(); }
 });
-addEventListener('keyup', e => { delete keys[e.key.toLowerCase()]; });
-addEventListener('blur', () => { for (const k in keys) delete keys[k]; mouseDown = false; });
+// by physical key, so Shift / Caps Lock / other layouts can't leave a key "held"
+function keyName(e) { const c = e.code || ''; return /^Key[A-Z]$/.test(c) ? c[3].toLowerCase() : /^Arrow/.test(c) ? c.toLowerCase() : e.key.toLowerCase(); }
+addEventListener('keyup', e => { delete keys[keyName(e)]; delete keys[e.key.toLowerCase()]; });
+const dropKeys = () => { for (const k in keys) delete keys[k]; mouseDown = false; };
+addEventListener('blur', dropKeys);
+document.addEventListener('visibilitychange', dropKeys);
+addEventListener('pointerup', () => { mouseDown = false; });
 
-cv.addEventListener('pointerdown', e => { if (!inGame) return; mouseDown = true; mouseX = e.clientX; mouseY = e.clientY; if (chatOpen) chatIn.blur(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} });
+cv.addEventListener('pointerdown', e => { if (!inGame) return; mouseDown = true; mouseX = e.clientX; mouseY = e.clientY; if (chatOpen) closeChat(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} });
 cv.addEventListener('pointermove', e => { mouseX = e.clientX; mouseY = e.clientY; });
 cv.addEventListener('pointerup', () => { mouseDown = false; });
 cv.addEventListener('pointercancel', () => { mouseDown = false; });
@@ -711,6 +717,13 @@ function frame(now) {
 }
 
 function update(dt, now) {
+  // --- never stay stuck inside a wall: hop to the nearest open spot
+  if (!canStand(self.x, self.y)) {
+    outer: for (let r = 8; r <= 400; r += 8) for (let a = 0; a < 16; a++) {
+      const x = self.x + Math.cos(a / 16 * 6.283) * r, y = self.y + Math.sin(a / 16 * 6.283) * r;
+      if (canStand(x, y)) { self.x = x; self.y = y; break outer; }
+    }
+  }
   // --- input -> direction
   let dx = 0, dy = 0;
   if (!chatOpen) {
