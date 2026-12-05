@@ -746,7 +746,7 @@ function drawLabel(g, p, sx, sy, isSelf, now) {
     const bf = 29 * sc;
     g.font = bf + 'px "Vividly",system-ui,sans-serif';
     const lines = wrapText(g, p.bubble, 250 * sc);
-    const lh = bf * 1.1, ks = 0.34 * sc;                       // ks = how much your art is scaled
+    const lh = bf * 0.92, ks = 0.34 * sc;                       // ks = how much your art is scaled
     const L = BUB.L * ks, R = BUB.R * ks, T = BUB.T * ks, B = BUB.B * ks;
     const padX = Math.max(L * 0.9, 14 * sc), padY = Math.max(T * 0.75, 12 * sc);
     let tw = 0; for (const l of lines) tw = Math.max(tw, g.measureText(l).width);
