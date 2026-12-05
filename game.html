@@ -743,14 +743,14 @@ function drawLabel(g, p, sx, sy, isSelf, now) {
 
   const el = now - p.bubbleT;
   if (p.bubble && el < p.bTotal + BUBBLE_HOLD && UI.bubble.complete && UI.tail.complete) {
-    const bf = 33 * sc;
+    const bf = 42 * sc;
     g.font = bf + 'px "Vividly",system-ui,sans-serif';
-    const lines = wrapText(g, p.bubble, 300 * sc);
+    const lines = wrapText(g, p.bubble, 340 * sc);
     const lh = bf * 1.3, ks = 0.4 * sc;                       // ks = how much your art is scaled
     const L = BUB.L * ks, R = BUB.R * ks, T = BUB.T * ks, B = BUB.B * ks;
     const padX = Math.max(L * 0.9, 14 * sc), padY = Math.max(T * 0.75, 12 * sc);
     let tw = 0; for (const l of lines) tw = Math.max(tw, g.measureText(l).width);
-    const bw = Math.max(tw + padX * 2, 170 * sc), bh = Math.max(lines.length * lh + padY * 2, 78 * sc);
+    const bw = Math.max(tw + padX * 2, 110 * sc), bh = Math.max(lines.length * lh + padY * 2, 84 * sc);
     const TS = 12, tailW = UI.tail.naturalWidth * ks, tailH = (UI.tail.naturalHeight - TS) * ks * 0.62, tailBottom = ny - ph / 2 - 3 * sc;
     const seam = 13 * ks;                                   // the tail starts just above the box's bottom border and covers it
     const by = tailBottom - tailH + seam - bh, bx = sx - bw / 2;
