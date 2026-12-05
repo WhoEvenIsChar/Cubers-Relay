@@ -743,14 +743,14 @@ function drawLabel(g, p, sx, sy, isSelf, now) {
 
   const el = now - p.bubbleT;
   if (p.bubble && el < p.bTotal + BUBBLE_HOLD && UI.bubble.complete && UI.tail.complete) {
-    const bf = 24 * sc;
+    const bf = 33 * sc;
     g.font = bf + 'px "Vividly",system-ui,sans-serif';
-    const lines = wrapText(g, p.bubble, 270 * sc);
+    const lines = wrapText(g, p.bubble, 300 * sc);
     const lh = bf * 1.3, ks = 0.4 * sc;                       // ks = how much your art is scaled
     const L = BUB.L * ks, R = BUB.R * ks, T = BUB.T * ks, B = BUB.B * ks;
-    const padX = Math.max(L * 0.72, 10 * sc), padY = Math.max(T * 0.6, 8 * sc);
+    const padX = Math.max(L * 0.9, 14 * sc), padY = Math.max(T * 0.75, 12 * sc);
     let tw = 0; for (const l of lines) tw = Math.max(tw, g.measureText(l).width);
-    const bw = Math.max(tw + padX * 2, L + R + 6 * sc), bh = Math.max(lines.length * lh + padY * 2, T + B + 4 * sc);
+    const bw = Math.max(tw + padX * 2, 170 * sc), bh = Math.max(lines.length * lh + padY * 2, 78 * sc);
     const TS = 12, tailW = UI.tail.naturalWidth * ks, tailH = (UI.tail.naturalHeight - TS) * ks * 0.62, tailBottom = ny - ph / 2 - 3 * sc;
     const seam = 13 * ks;                                   // the tail starts just above the box's bottom border and covers it
     const by = tailBottom - tailH + seam - bh, bx = sx - bw / 2;
@@ -767,7 +767,7 @@ function drawLabel(g, p, sx, sy, isSelf, now) {
     const ty0 = by + (bh - lines.length * lh) / 2 + 3 * sc;
     lines.forEach((l, i) => {
       const show = Math.max(0, Math.min(l.length, k - pos));
-      if (show) g.fillText(l.slice(0, show), bx + padX, ty0 + i * lh);
+      if (show) g.fillText(l.slice(0, show), bx + (bw - g.measureText(l).width) / 2, ty0 + i * lh);
       pos += l.length; if (p.bubble[pos] === ' ') pos++;
     });
     g.restore();
@@ -801,17 +801,21 @@ function maybeArrow(p, now) {
 }
 function drawArrows(now) {
   if (!UI.arrow.complete || !UI.arrow.naturalWidth) return;
+  const ox = (self.x - camView.x) * zoom, oy = (self.y - camView.y) * zoom - 40 * zoom;   // from the middle of your own cube
   for (let i = locArrows.length - 1; i >= 0; i--) {
     const a = locArrows[i], el = now - a.t0;
-    if (el > ARROW_MS) { locArrows.splice(i, 1); continue; }
-    const tx = (a.x - camView.x) * zoom, ty = (a.y - camView.y) * zoom;
-    if (tx > 0 && tx < W && ty > 0 && ty < H + 20) continue;      // they came into view
-    const cx = W / 2, cy = H / 2, dx = tx - cx, dy = ty - cy, ang = Math.atan2(dy, dx), m = 56 * DPR;
-    const sc = Math.min((cx - m) / Math.max(1e-6, Math.abs(Math.cos(ang))), (cy - m) / Math.max(1e-6, Math.abs(Math.sin(ang))));
-    const px = cx + Math.cos(ang) * sc, py = cy + Math.sin(ang) * sc;
-    const h = 40 * DPR * (1 + 0.08 * Math.sin(now / 140)), w = h * UI.arrow.naturalWidth / UI.arrow.naturalHeight;
-    const fade = Math.min(1, el / 150) * Math.min(1, (ARROW_MS - el) / 500);
-    ctx.save(); ctx.globalAlpha = fade; ctx.translate(px, py); ctx.rotate(ang);
+    const tx = (a.x - camView.x) * zoom, ty = (a.y - camView.y) * zoom - 40 * zoom;
+    const inView = tx > 0 && tx < W && ty > 0 && ty < H;
+    if (inView && !a.seen) a.seen = now;
+    const end = a.seen ? a.seen + 350 : a.t0 + ARROW_MS;                 // fades out instead of vanishing
+    if (now > end) { locArrows.splice(i, 1); continue; }
+    const dx = tx - ox, dy = ty - oy, ang = Math.atan2(dy, dx), m = 56 * DPR;
+    const kx = dx > 0 ? (W - m - ox) / dx : dx < 0 ? (m - ox) / dx : Infinity, ky = dy > 0 ? (H - m - oy) / dy : dy < 0 ? (m - oy) / dy : Infinity;
+    const k = Math.max(0, Math.min(kx, ky)); let px = ox + dx * k, py = oy + dy * k;
+    if (px > W - 190 * DPR && py < 235 * DPR) { if (kx <= ky) py = 235 * DPR; else px = W - 190 * DPR; }   // keep clear of the minimap
+    const h = 40 * DPR, w = h * UI.arrow.naturalWidth / UI.arrow.naturalHeight;
+    const fade = Math.min(1, el / 250) * Math.min(1, (end - now) / (a.seen ? 350 : 1000));
+    ctx.save(); ctx.globalAlpha = Math.max(0, fade); ctx.translate(px, py); ctx.rotate(ang);
     ctx.drawImage(tintAsset('arrow', a.color), -w / 2, -h / 2, w, h); ctx.restore();
   }
 }
