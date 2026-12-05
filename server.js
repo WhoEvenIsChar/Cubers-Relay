@@ -77,9 +77,21 @@ const cleanName = (n) => {
   if (!n || checkName(n)) return 'Cuber' + Math.floor(1000 + Math.random() * 9000);   // empty or not allowed
   return n;
 };
+// If someone already has this name, add a number: Alice, Alice 2, Alice 3...
+function uniqueName(base, exceptId) {
+  const taken = new Set();
+  for (const p of players.values()) if (p.id !== exceptId) taken.add(p.name.toLowerCase());
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; n < 1000; n++) {
+    const suf = ' ' + n;
+    const cand = base.slice(0, 14 - suf.length).trimEnd() + suf;
+    if (!taken.has(cand.toLowerCase())) return cand;
+  }
+  return base;
+}
 const cleanColor = (c) => (/^#[0-9a-fA-F]{6}$/.test(c) ? c.toLowerCase() : '#ff836e');
 const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
-const pub = (p) => ({ id: p.id, name: p.name, color: p.color, x: p.x, y: p.y, f: p.f, m: p.m });
+const pub = (p) => ({ id: p.id, name: p.name, base: p.base, color: p.color, x: p.x, y: p.y, f: p.f, m: p.m, h: p.h });
 
 wss.on('connection', (ws) => {
   ws.isAlive = true;
@@ -104,9 +116,10 @@ wss.on('connection', (ws) => {
 
     if (m.t === 'join' && !me) {
       if (players.size >= MAX_PLAYERS) { send(ws, { t: 'full' }); ws.close(); return; }
+      const base = cleanName(m.name);
       me = {
         id: nextId++, ws,
-        name: cleanName(m.name), color: cleanColor(m.color),
+        base, name: uniqueName(base, 0), color: cleanColor(m.color), h: m.h ? 1 : 0,
         x: num(m.x, 0, MAP_SIZE, MAP_SIZE / 2), y: num(m.y, 0, MAP_SIZE, MAP_SIZE / 2),
         f: 1, m: 0, lastChat: 0
       };
@@ -135,9 +148,13 @@ wss.on('connection', (ws) => {
       me.lastText = text; me.lastTextAt = now;
       broadcast({ t: 'chat', id: me.id, name: me.name, text });
     } else if (m.t === 'look') {
-      me.name = cleanName(m.name);
+      me.base = cleanName(m.name);
+      me.name = uniqueName(me.base, me.id);
       me.color = cleanColor(m.color);
-      broadcast({ t: 'look', id: me.id, name: me.name, color: me.color });
+      broadcast({ t: 'look', id: me.id, name: me.name, base: me.base, color: me.color });
+    } else if (m.t === 'hide') {      // hide/show my dot on everyone's minimap
+      me.h = m.on ? 1 : 0;
+      broadcast({ t: 'hide', id: me.id, on: me.h });
     }
   });
 
@@ -152,7 +169,7 @@ setInterval(() => {
   if (!dirty) return;
   dirty = false;
   const p = [];
-  for (const q of players.values()) p.push([q.id, Math.round(q.x), Math.round(q.y), q.f, q.m]);
+  for (const q of players.values()) p.push([q.id, Math.round(q.x), Math.round(q.y), q.f, q.m, q.h]);
   broadcast({ t: 'snap', p });
 }, TICK_MS);
 

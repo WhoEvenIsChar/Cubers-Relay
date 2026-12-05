@@ -71,7 +71,13 @@
   #nowPlaying .note { font-size:13px; opacity:.8; }
   #nowPlaying b { font-weight:600; }
   #nowPlaying small { opacity:.6; font-size:11px; }
-  #keys { position:absolute; bottom:16px; right:16px; font-size:12px; opacity:.5; text-align:right; transition:opacity 1.5s; text-shadow:0 1px 3px rgba(0,0,0,.6); }
+  #mm { position:absolute; bottom:14px; right:14px; pointer-events:auto; background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:18px; padding:8px; display:flex; flex-direction:column; align-items:stretch; gap:7px; }
+  #mm.off { display:none; }
+  #mmc { width:170px; height:170px; display:block; border-radius:10px; background:rgba(10,10,16,.45); }
+  #mmHide { font:inherit; font-size:12px; font-weight:600; color:#fff; background:rgba(255,255,255,.1); border:1px solid var(--line); border-radius:999px; padding:5px 10px; cursor:pointer; }
+  #mmHide:hover { background:rgba(255,255,255,.18); }
+  #mmHide.hidden-me { background:rgba(255,255,255,.04); opacity:.8; }
+  #keys { position:absolute; bottom:16px; left:50%; transform:translateX(-50%); font-size:12px; opacity:.5; text-align:center; white-space:nowrap; transition:opacity 1.5s; text-shadow:0 1px 3px rgba(0,0,0,.6); }
   #keys.gone { opacity:0; }
 </style>
 </head>
@@ -104,7 +110,8 @@
     <div id="chatRow"><input id="chatIn" maxlength="80" placeholder="Say something…" autocomplete="off" spellcheck="false"><button id="chatSend">Send</button></div>
   </div>
   <div id="nowPlaying"><span class="note">♪</span><span><b id="npTitle"></b> <small id="npArtist"></small></span></div>
-  <div id="keys">WASD to walk · Enter to chat</div>
+  <div id="mm"><canvas id="mmc"></canvas><button id="mmHide">Visible on map</button></div>
+  <div id="keys">WASD to walk · Enter to chat · M for map</div>
 </div>
 
 <script>
@@ -242,9 +249,9 @@ function canStand(x, y) {
 }
 function findSpawn() {
   const cx = map.w / 2, cy = map.h / 2;
-  for (let r = 0; r < 1500; r += 25) {
+  for (let r = 260; r < 1500; r += 40) {          // spread new arrivals around the middle so nobody spawns on top of each other
     for (let k = 0; k < 14; k++) {
-      const a = Math.random() * Math.PI * 2, rr = Math.random() * Math.min(r, 220);
+      const a = Math.random() * Math.PI * 2, rr = 70 + Math.random() * Math.min(r, 330);
       const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
       if (canStand(x, y)) return { x, y };
     }
@@ -257,8 +264,10 @@ function findSpawn() {
    ===================================================================== */
 const players = new Map();   // id -> {id,name,color,x,y,tx,ty,f,m,bubble,bubbleT,anim}
 const LOCAL = 0;             // local player always lives at id key 'LOCAL' in `self`
-const self = { name: me.name, color: me.color, x: 2500, y: 2500, f: 1, m: 0, bubble: '', bubbleT: 0, id: null, anim: 0 };
+const self = { name: me.name, color: me.color, x: 2500, y: 2500, f: 1, m: 0, bubble: '', bubbleT: 0, id: null, anim: 0, bt: [], bShown: 0, bTotal: 0 };
 let inGame = false, chatOpen = false;
+let hideMe = false;
+try { hideMe = localStorage.getItem('cubers_hide') === '1'; } catch (e) {}
 const keys = {};
 let mouseDown = false, mouseX = 0, mouseY = 0;
 
@@ -296,7 +305,7 @@ function sendChat() {
   chatIn.value = '';
   if (text) {
     if (net.open()) net.send({ t: 'chat', text });
-    else { addLog(me.name, me.color, text + '  (offline)'); self.bubble = text; self.bubbleT = performance.now(); }
+    else { addLog(me.name, me.color, text + '  (offline)'); setBubble(self, text); }
   }
   closeChat();
 }
@@ -325,7 +334,7 @@ const net = {
     this.ws = ws;
     ws.onopen = () => {
       this.tries = 0; this.everConnected = true;
-      this.send({ t: 'join', name: me.name, color: me.color, x: Math.round(self.x), y: Math.round(self.y) });
+      this.send({ t: 'join', name: me.name, color: me.color, h: hideMe ? 1 : 0, x: Math.round(self.x), y: Math.round(self.y) });
     };
     ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (_) { return; } this.onMsg(m); };
     ws.onclose = () => {
@@ -352,17 +361,18 @@ const net = {
       case 'join': if (m.p.id !== self.id) { addPlayer(m.p); addLog('', '', m.p.name + ' joined', true); updateOnline(); } break;
       case 'leave': { const p = players.get(m.id); if (p) { addLog('', '', p.name + ' left', true); players.delete(m.id); updateOnline(); } break; }
       case 'blocked': addLog('', '', m.why === 'info' ? "That message wasn't sent. Please don't share links, emails or phone numbers." : "That message wasn't sent. Please keep chat friendly.", true); break;
+      case 'hide': { const p = players.get(m.id); if (p) p.h = m.on | 0; break; }
       case 'look': { if (m.id === self.id) { adoptLook(m); break; } const p = players.get(m.id); if (p) { p.name = m.name; p.color = m.color; } break; }
       case 'snap':
         for (const a of m.p) {
           const p = players.get(a[0]); if (!p) continue;
-          p.tx = a[1]; p.ty = a[2]; p.f = a[3]; p.m = a[4];
+          p.tx = a[1]; p.ty = a[2]; p.f = a[3]; p.m = a[4]; p.h = a[5] | 0;
         }
         break;
       case 'chat': {
         const mine = m.id === self.id, p = mine ? self : players.get(m.id);
         addLog(m.name, p ? p.color : '#fff', m.text);
-        if (p) { p.bubble = m.text; p.bubbleT = performance.now(); }
+        if (p) setBubble(p, m.text);
         break;
       }
     }
@@ -376,9 +386,12 @@ const net = {
     }
   }
 };
-// the server may replace a name it doesn't allow
-function adoptLook(p) { if (p.name && p.name !== me.name) { me.name = self.name = p.name; nameIn.value = p.name; saveMe(); } }
-function addPlayer(p) { players.set(p.id, { id: p.id, name: p.name, color: p.color, x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f || 1, m: p.m || 0, bubble: '', bubbleT: 0, anim: Math.random() }); }
+// the server may replace a name it doesn't allow or add a number if the name is taken
+function adoptLook(p) {
+  if (p.base && p.base !== me.name) { me.name = p.base; nameIn.value = p.base; saveMe(); }   // server replaced a name it doesn't allow
+  if (p.name) self.name = p.name;                                                           // may carry a number: "Alice 2"
+}
+function addPlayer(p) { players.set(p.id, { id: p.id, name: p.name, color: p.color, x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f || 1, m: p.m || 0, bubble: '', bubbleT: 0, anim: Math.random(), h: p.h | 0, bt: [], bShown: 0, bTotal: 0 }); }
 function updateOnline() { $('online').textContent = (players.size + 1) + (players.size ? ' people here' : ' person here'); }
 let statusTimer = 0;
 function setStatus(t, ok) {
@@ -413,6 +426,16 @@ const audio = {
     const ag = c.createGain(); ag.gain.value = 0.06;
     const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 0.03;
     lfo.connect(lg); lg.connect(ag.gain); air.connect(lp); lp.connect(ag); ag.connect(bus); air.start(); lfo.start();
+  },
+  blip(vol, pan, freq) {
+    if (!this.started || this.muted || vol <= 0.01) return;
+    const c = this.ctx, t0 = c.currentTime;
+    const o = c.createOscillator(); o.type = 'square'; o.frequency.value = freq * (0.97 + Math.random() * 0.06);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.11 * vol, t0 + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06);
+    o.connect(lp); lp.connect(g);
+    if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan || 0)); g.connect(p); p.connect(this.master); } else g.connect(this.master);
+    o.start(t0); o.stop(t0 + 0.07);
   },
   step(vol, pan) {
     if (!this.started || this.muted || vol <= 0.01) return;
@@ -494,6 +517,86 @@ const music = {
   }
 };
 
+
+/* =====================================================================
+   Speech bubbles: text types out letter by letter with a little blip
+   ===================================================================== */
+const CPS = 30;            // letters per second
+const BUBBLE_HOLD = 4500;  // ms the finished bubble stays
+function setBubble(p, text) {
+  text = String(text).replace(/\s+/g, ' ').trim();
+  p.bubble = text; p.bubbleT = performance.now(); p.bShown = 0;
+  const bt = []; let t = 0;
+  for (const ch of text) {
+    bt.push(t); t += 1000 / CPS;
+    if (',;:'.includes(ch)) t += 90; else if ('.!?'.includes(ch)) t += 190;
+  }
+  p.bt = bt; p.bTotal = t;
+}
+function revealed(p, now) { const el = now - p.bubbleT; let k = 0; while (k < p.bt.length && p.bt[k] <= el) k++; return k; }
+// every cube has its own blip pitch, taken from its color
+const pitchCache = new Map();
+function blipPitch(hex) {
+  let f = pitchCache.get(hex); if (f) return f;
+  const [r, g, b] = hexToRgb(hex).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d > 0.08) { h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; }
+  else h = mx;                                   // grey/white/black: pitch from brightness
+  f = 180 * Math.pow(2, h * 1.3); pitchCache.set(hex, f); return f;
+}
+function bubbleTick(p, isSelf, now) {
+  if (!p.bubble) return;
+  const k = revealed(p, now);
+  if (k > p.bShown) {
+    let voiced = false;
+    for (let i = p.bShown; i < k; i++) if (/[a-z0-9]/i.test(p.bubble[i])) voiced = true;
+    p.bShown = k;
+    if (voiced) {
+      if (isSelf) audio.blip(0.9, 0, blipPitch(p.color));
+      else { const dx = p.x - self.x, dy = p.y - self.y, d = Math.hypot(dx, dy); audio.blip(0.9 * Math.pow(Math.max(0, 1 - d / 1100), 2), dx / 700, blipPitch(p.color)); }
+    }
+  }
+}
+
+
+/* =====================================================================
+   Minimap
+   ===================================================================== */
+const MM_SIZE = 170, mmc = $('mmc'), mmg = mmc.getContext('2d');
+const MM_ICON_SRC = '';              // put your player icon here (data URL) and it replaces the dots
+const mmIcon = new Image(); if (MM_ICON_SRC) mmIcon.src = MM_ICON_SRC;
+let mmThumb = null, camView = { x: 0, y: 0, w: 1, h: 1 };
+mmc.width = mmc.height = MM_SIZE * 2;   // drawn at 2x so it stays sharp
+function buildThumb() {
+  const c = document.createElement('canvas'); c.width = c.height = MM_SIZE * 2;
+  const g = c.getContext('2d');
+  g.drawImage(mapImg, 0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(214,218,236,.55)'; g.fillRect(0, 0, c.width, c.height);   // soft silhouette of the walkable area
+  mmThumb = c;
+}
+function drawDot(g, x, y, color, r, ring) {
+  if (MM_ICON_SRC && mmIcon.complete && mmIcon.naturalWidth) { const s = r * 3.2; g.drawImage(mmIcon, x - s / 2, y - s / 2, s, s); return; }
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = color; g.fill();
+  g.lineWidth = 2; g.strokeStyle = ring || 'rgba(20,20,28,.85)'; g.stroke();
+}
+function drawMinimap() {
+  if (!mmThumb || $('mm').classList.contains('off')) return;
+  const g = mmg, S = mmc.width, k = S / map.w;
+  g.clearRect(0, 0, S, S); g.drawImage(mmThumb, 0, 0);
+  g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2; g.strokeRect(camView.x * k, camView.y * k, camView.w * k, camView.h * k);   // what you can see
+  for (const p of players.values()) if (!p.h) drawDot(g, p.x * k, p.y * k, p.color, 6);
+  // you: always shown on your own map; a dashed ring means others can't see you
+  g.save(); if (hideMe) g.globalAlpha = 0.65;
+  drawDot(g, self.x * k, self.y * k, self.color, 8, '#fff');
+  if (hideMe) { g.setLineDash([4, 4]); g.beginPath(); g.arc(self.x * k, self.y * k, 13, 0, Math.PI * 2); g.strokeStyle = 'rgba(255,255,255,.8)'; g.stroke(); }
+  g.restore();
+}
+const mmHide = $('mmHide');
+function showHide() { mmHide.textContent = hideMe ? 'Hidden from map' : 'Visible on map'; mmHide.classList.toggle('hidden-me', hideMe); }
+mmHide.onclick = () => { hideMe = !hideMe; try { localStorage.setItem('cubers_hide', hideMe ? '1' : '0'); } catch (e) {} showHide(); net.send({ t: 'hide', on: hideMe ? 1 : 0 }); };
+showHide();
+addEventListener('keydown', e => { if (inGame && !chatOpen && e.target !== nameIn && e.key.toLowerCase() === 'm') $('mm').classList.toggle('off'); });
+
 /* =====================================================================
    Update + render
    ===================================================================== */
@@ -557,6 +660,8 @@ function update(dt, now) {
     if (!moving) p.stepK = undefined;
     stepCheck(p, false);
   }
+  bubbleTick(self, true, now);
+  for (const p of players.values()) bubbleTick(p, false, now);
   net.tick(now);
 }
 
@@ -574,7 +679,7 @@ function wrapText(g, text, maxW) {
     cur = w;
   }
   if (cur) lines.push(cur);
-  return lines.slice(0, 4);
+  return lines.slice(0, 6);
 }
 
 const labelCache = new Map();
@@ -597,24 +702,32 @@ function drawLabel(g, p, sx, sy, isSelf, now) {
   g.fillStyle = labelColor(p.color);
   g.fillText(p.name, sx, ny + 0.5 * DPR);
 
-  if (p.bubble && now - p.bubbleT < 6500) {
-    const bf = 14 * sc;
+  const el = now - p.bubbleT;
+  if (p.bubble && el < p.bTotal + BUBBLE_HOLD) {
+    const bf = 15 * sc;
     g.font = bf + 'px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-    const lines = wrapText(g, p.bubble, 190 * sc);
-    const lh = bf * 1.3, pad = 10 * sc;
+    const lines = wrapText(g, p.bubble, 200 * sc);
+    const lh = bf * 1.32, pad = 11 * sc;
     let bw = 0; for (const l of lines) bw = Math.max(bw, g.measureText(l).width);
-    bw += pad * 2; const bh = lines.length * lh + pad * 1.6;
-    const bx = sx - bw / 2, by = ny - ph / 2 - 10 * sc - bh;
-    const left = now - p.bubbleT;
-    const fade = Math.min(1, (6500 - left) / 600) * Math.min(1, left / 120 + 0.2);
-    g.save(); g.globalAlpha = fade;
+    bw += pad * 2; const bh = lines.length * lh + pad * 1.5;
+    const bx = sx - bw / 2, by = ny - ph / 2 - 11 * sc - bh, tipY = by + bh + 7 * sc;
+    const fade = Math.min(1, (p.bTotal + BUBBLE_HOLD - el) / 500);
+    const pop = el < 170 ? (() => { const x = el / 170 - 1; return 1 + 2.4 * x * x * x + 1.4 * x * x; })() : 1;   // little overshoot
+    g.save(); g.globalAlpha = fade; g.translate(sx, tipY); g.scale(pop, pop); g.translate(-sx, -tipY);
     g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 14 * DPR; g.shadowOffsetY = 3 * DPR;
-    g.fillStyle = 'rgba(255,255,255,.96)';
+    g.fillStyle = 'rgba(255,255,255,.97)';
     g.beginPath(); g.roundRect(bx, by, bw, bh, 14 * sc); g.fill();
-    g.beginPath(); g.moveTo(sx - 7 * sc, by + bh - 1); g.lineTo(sx, by + bh + 7 * sc); g.lineTo(sx + 7 * sc, by + bh - 1); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(sx - 7 * sc, by + bh - 1); g.lineTo(sx, tipY); g.lineTo(sx + 7 * sc, by + bh - 1); g.closePath(); g.fill();
     g.shadowColor = 'transparent';
-    g.fillStyle = '#2b2b33'; g.textAlign = 'center'; g.textBaseline = 'top';
-    lines.forEach((l, i) => g.fillText(l, sx, by + pad * 0.8 + i * lh));
+    g.fillStyle = labelColor(p.color); g.globalAlpha = fade * 0.9;     // small color accent so you know who is talking
+    g.beginPath(); g.roundRect(bx + pad * 0.5, by + bh - 4.5 * sc, bw - pad, 2.5 * sc, 2 * sc); g.fill();
+    g.globalAlpha = fade; g.fillStyle = '#2b2b33'; g.textAlign = 'left'; g.textBaseline = 'top';
+    const k = revealed(p, now); let pos = 0;
+    lines.forEach((l, i) => {
+      const show = Math.max(0, Math.min(l.length, k - pos));
+      if (show) g.fillText(l.slice(0, show), bx + pad, by + pad * 0.75 + i * lh);
+      pos += l.length; if (p.bubble[pos] === ' ') pos++;
+    });
     g.restore();
   }
 }
@@ -640,6 +753,7 @@ function render(now) {
   const ck = 1 - Math.exp(-Math.min(0.05, (now - cam.t) / 1000) * 7); cam.t = now;
   cam.x += (tx - cam.x) * ck; cam.y += (ty - cam.y) * ck;
   const camX = cam.x, camY = cam.y;
+  camView.x = camX; camView.y = camY; camView.w = vw; camView.h = vh;
 
   // map: only draw the visible slice
   const sx0 = Math.max(0, camX), sy0 = Math.max(0, camY);
@@ -659,6 +773,7 @@ function render(now) {
     drawCube(ctx, p.color, fr, sx, sy, CUBE_H * zoom, p.f || 1);
     drawLabel(ctx, p, sx, sy, isSelf, now);
   }
+  drawMinimap();
 }
 
 /* =====================================================================
@@ -751,7 +866,7 @@ sheetImg.onload = () => {
   sheetData = g.getImageData(0, 0, c.width, c.height);
   ready();
 };
-mapImg.onload = () => { buildMask(); ready(); };
+mapImg.onload = () => { buildMask(); buildThumb(); ready(); };
 sheetImg.src = ASSETS.sheet;
 mapImg.src = map.src;
 resize(); requestAnimationFrame(frame); requestAnimationFrame(drawPreview); requestAnimationFrame(drawBg);
