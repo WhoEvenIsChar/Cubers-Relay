@@ -743,25 +743,26 @@ function drawLabel(g, p, sx, sy, isSelf, now) {
 
   const el = now - p.bubbleT;
   if (p.bubble && el < p.bTotal + BUBBLE_HOLD && UI.bubble.complete && UI.tail.complete) {
-    const bf = 19 * sc;
+    const bf = 24 * sc;
     g.font = bf + 'px "Vividly",system-ui,sans-serif';
-    const lines = wrapText(g, p.bubble, 240 * sc);
-    const lh = bf * 1.3, ks = 0.36 * sc;                       // ks = how much your art is scaled
+    const lines = wrapText(g, p.bubble, 270 * sc);
+    const lh = bf * 1.3, ks = 0.4 * sc;                       // ks = how much your art is scaled
     const L = BUB.L * ks, R = BUB.R * ks, T = BUB.T * ks, B = BUB.B * ks;
     const padX = Math.max(L * 0.72, 10 * sc), padY = Math.max(T * 0.6, 8 * sc);
     let tw = 0; for (const l of lines) tw = Math.max(tw, g.measureText(l).width);
     const bw = Math.max(tw + padX * 2, L + R + 6 * sc), bh = Math.max(lines.length * lh + padY * 2, T + B + 4 * sc);
-    const tailW = UI.tail.naturalWidth * ks, tailH = UI.tail.naturalHeight * ks, tailBottom = ny - ph / 2 - 3 * sc;
-    const by = tailBottom - (tailH - BUB.tup * ks) - bh, bx = sx - bw / 2;
+    const TS = 12, tailW = UI.tail.naturalWidth * ks, tailH = (UI.tail.naturalHeight - TS) * ks * 0.62, tailBottom = ny - ph / 2 - 3 * sc;
+    const seam = 13 * ks;                                   // the tail starts just above the box's bottom border and covers it
+    const by = tailBottom - tailH + seam - bh, bx = sx - bw / 2;
     const fade = Math.min(1, (p.bTotal + BUBBLE_HOLD - el) / 500);
     const pop = el < 170 ? (() => { const x = el / 170 - 1; return 1 + 2.4 * x * x * x + 1.4 * x * x; })() : 1;   // little overshoot
     g.save(); g.globalAlpha = fade; g.translate(sx, tailBottom); g.scale(pop, pop); g.translate(-sx, -tailBottom);
     // soft shadow (drawn once, under the art, so the nine slices don't double up)
     g.save(); g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 12 * DPR; g.shadowOffsetY = 3 * DPR; g.fillStyle = '#fff';
     g.beginPath(); g.roundRect(bx + L * 0.3, by + T * 0.3, bw - L * 0.6, bh - T * 0.6, 8 * sc); g.fill(); g.restore();
-    g.drawImage(UI.tail, sx + BUB.tdx * ks - tailW / 2, by + bh - BUB.tup * ks, tailW, tailH);     // tail first, the box covers its top edge
     nineSlice(g, UI.bubble, bx, by, bw, bh, BUB.L, BUB.T, BUB.R, BUB.B, ks);
-    g.fillStyle = '#2b2b33'; g.textAlign = 'left'; g.textBaseline = 'top';
+    g.drawImage(UI.tail, 0, TS, UI.tail.naturalWidth, UI.tail.naturalHeight - TS, sx + BUB.tdx * ks - tailW / 2, by + bh - seam, tailW, tailH);   // tail on top: its white hides the border seam
+    g.fillStyle = '#000'; g.textAlign = 'left'; g.textBaseline = 'top';
     const k = revealed(p, now); let pos = 0;
     const ty0 = by + (bh - lines.length * lh) / 2 + 3 * sc;
     lines.forEach((l, i) => {
