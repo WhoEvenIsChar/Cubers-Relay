@@ -451,7 +451,6 @@ const TRACKS = [
 const MUSIC_VOL = 0.22;                // peak volume of a track (0-1), on top of the sound button
 const MUSIC_FIRST_DELAY = 20000;       // ms after joining before the first track
 const MUSIC_GAP = [100000, 170000];    // random quiet gap between tracks (ms)
-const MUSIC_BASE = SERVER.replace(/^ws/, 'http').replace(/\/+$/, '') + '/music/';
 const music = {
   el: null, idx: 0, timer: 0, started: false, frac: 0,
   start() {
@@ -459,15 +458,30 @@ const music = {
     this.timer = setTimeout(() => this.play(), MUSIC_FIRST_DELAY);
   },
   vol() { return audio.muted ? 0 : MUSIC_VOL; },
+  blobs: {},
+  // Tracks come through the game's own WebSocket (works where plain web requests are blocked).
+  getBlob(file) {
+    if (this.blobs[file]) return Promise.resolve(this.blobs[file]);
+    return new Promise((resolve, reject) => {
+      let ws; try { ws = new WebSocket(SERVER); } catch (e) { return reject(e); }
+      ws.binaryType = 'arraybuffer';
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'getmusic', file }));
+      ws.onmessage = ev => { if (typeof ev.data === 'string') return; this.blobs[file] = URL.createObjectURL(new Blob([ev.data], { type: 'audio/mpeg' })); resolve(this.blobs[file]); ws.close(); };
+      ws.onerror = () => reject(new Error('ws'));
+      ws.onclose = () => { if (!this.blobs[file]) reject(new Error('closed')); };
+    });
+  },
   play() {
     const t = TRACKS[this.idx++ % TRACKS.length];
-    const a = this.el = new Audio(MUSIC_BASE + t.file);
-    a.preload = 'auto'; a.volume = 0; this.frac = 0;
-    a.addEventListener('canplay', () => { this.frac = 1; a.volume = this.vol(); }, { once: true });
-    const next = () => { if (this.el === a) this.el = null; this.timer = setTimeout(() => this.play(), MUSIC_GAP[0] + Math.random() * (MUSIC_GAP[1] - MUSIC_GAP[0])); };
-    a.addEventListener('ended', next, { once: true });
-    a.addEventListener('error', next, { once: true });
-    a.play().then(() => this.toast(t)).catch(() => next());
+    const next = () => { this.timer = setTimeout(() => this.play(), MUSIC_GAP[0] + Math.random() * (MUSIC_GAP[1] - MUSIC_GAP[0])); };
+    this.getBlob(t.file).then(url => {
+      const a = this.el = new Audio(url);
+      a.volume = this.vol(); this.frac = 1;
+      const done = () => { if (this.el === a) this.el = null; next(); };
+      a.addEventListener('ended', done, { once: true });
+      a.addEventListener('error', done, { once: true });
+      return a.play().then(() => this.toast(t)).catch(done);
+    }).catch(next);
   },
   refreshMute() { if (this.el) this.el.volume = Math.max(0, Math.min(1, this.frac * this.vol())); },
   toast(t) {

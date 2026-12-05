@@ -21,6 +21,16 @@ let dirty = false;
 let gameRaw = null, gameGz = null;
 try { gameRaw = fs.readFileSync(path.join(__dirname, 'game.html')); gameGz = zlib.gzipSync(gameRaw, { level: 9 }); } catch (e) { console.log('game.html not found'); }
 
+const musicCache = new Map();
+function musicFile(name) {
+  name = path.basename(String(name || ''));
+  if (!/^[\w.-]+\.(mp3|ogg)$/i.test(name)) return null;
+  if (!musicCache.has(name)) {
+    try { musicCache.set(name, fs.readFileSync(path.join(__dirname, 'music', name))); } catch (e) { return null; }
+  }
+  return musicCache.get(name);
+}
+
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
   if (url === '/game' && gameRaw) {
@@ -74,18 +84,24 @@ wss.on('connection', (ws) => {
   ws.on('pong', () => { ws.isAlive = true; });
   let me = null;
 
-  if (players.size >= MAX_PLAYERS) {
-    send(ws, { t: 'full' });
-    ws.close();
-    return;
-  }
-
   ws.on('message', (raw) => {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
 
+    // Files over the WebSocket itself, for networks that block normal web requests.
+    if (m.t === 'getgame') {
+      if (gameGz) ws.send(gameGz, { binary: true }, () => ws.close()); else ws.close();
+      return;
+    }
+    if (m.t === 'getmusic') {
+      const buf = musicFile(m.file);
+      if (buf) ws.send(buf, { binary: true }, () => ws.close()); else ws.close();
+      return;
+    }
+
     if (m.t === 'join' && !me) {
+      if (players.size >= MAX_PLAYERS) { send(ws, { t: 'full' }); ws.close(); return; }
       me = {
         id: nextId++, ws,
         name: cleanName(m.name), color: cleanColor(m.color),
