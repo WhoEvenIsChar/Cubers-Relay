@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
+const { checkChat, checkName } = require('./filter');
 
 const PORT = process.env.PORT || 8080;
 const MAX_PLAYERS = 60;
@@ -73,7 +74,8 @@ const broadcast = (obj, except) => {
 
 const cleanName = (n) => {
   n = String(n == null ? '' : n).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
-  return n || 'Cuber' + Math.floor(1000 + Math.random() * 9000);
+  if (!n || checkName(n)) return 'Cuber' + Math.floor(1000 + Math.random() * 9000);   // empty or not allowed
+  return n;
 };
 const cleanColor = (c) => (/^#[0-9a-fA-F]{6}$/.test(c) ? c.toLowerCase() : '#ff836e');
 const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -127,6 +129,10 @@ wss.on('connection', (ws) => {
       const text = String(m.text == null ? '' : m.text).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, CHAT_MAX);
       if (!text) return;
       me.lastChat = now;
+      const why = checkChat(text);
+      if (why) { send(ws, { t: 'blocked', why }); return; }
+      if (text === me.lastText && now - me.lastTextAt < 6000) return;   // no copy-paste spam
+      me.lastText = text; me.lastTextAt = now;
       broadcast({ t: 'chat', id: me.id, name: me.name, text });
     } else if (m.t === 'look') {
       me.name = cleanName(m.name);

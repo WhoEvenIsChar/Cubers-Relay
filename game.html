@@ -343,7 +343,7 @@ const net = {
     switch (m.t) {
       case 'welcome':
         self.id = m.id; players.clear();
-        for (const p of m.players) if (p.id !== self.id) addPlayer(p);
+        for (const p of m.players) { if (p.id !== self.id) addPlayer(p); else adoptLook(p); }
         setStatus('You\'re in', true);
         updateOnline();
         addLog('', '', 'You joined. Say hi with Enter.', true);
@@ -351,7 +351,8 @@ const net = {
       case 'full': setStatus('The hangout is full right now. Try again in a bit.'); break;
       case 'join': if (m.p.id !== self.id) { addPlayer(m.p); addLog('', '', m.p.name + ' joined', true); updateOnline(); } break;
       case 'leave': { const p = players.get(m.id); if (p) { addLog('', '', p.name + ' left', true); players.delete(m.id); updateOnline(); } break; }
-      case 'look': { const p = players.get(m.id); if (p) { p.name = m.name; p.color = m.color; } break; }
+      case 'blocked': addLog('', '', m.why === 'info' ? "That message wasn't sent. Please don't share links, emails or phone numbers." : "That message wasn't sent. Please keep chat friendly.", true); break;
+      case 'look': { if (m.id === self.id) { adoptLook(m); break; } const p = players.get(m.id); if (p) { p.name = m.name; p.color = m.color; } break; }
       case 'snap':
         for (const a of m.p) {
           const p = players.get(a[0]); if (!p) continue;
@@ -375,6 +376,8 @@ const net = {
     }
   }
 };
+// the server may replace a name it doesn't allow
+function adoptLook(p) { if (p.name && p.name !== me.name) { me.name = self.name = p.name; nameIn.value = p.name; saveMe(); } }
 function addPlayer(p) { players.set(p.id, { id: p.id, name: p.name, color: p.color, x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f || 1, m: p.m || 0, bubble: '', bubbleT: 0, anim: Math.random() }); }
 function updateOnline() { $('online').textContent = (players.size + 1) + (players.size ? ' people here' : ' person here'); }
 let statusTimer = 0;
