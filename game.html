@@ -957,7 +957,20 @@ function markSwatch() {
   customIn.value = me.color;
   if (document.activeElement !== hexIn) { hexIn.value = me.color; hexIn.classList.remove('bad'); }
 }
-function setColor(c) { me.color = c; markSwatch(); }
+// the title logo takes on your cube's color (multiply keeps the dark outline)
+const logoEl = $('logo'), logoOrig = new Image();
+logoOrig.onload = () => tintLogo();
+logoOrig.src = logoEl.src;
+function tintLogo() {
+  if (!logoOrig.naturalWidth) return;
+  const c = document.createElement('canvas'); c.width = logoOrig.naturalWidth; c.height = logoOrig.naturalHeight;
+  const g = c.getContext('2d');
+  g.drawImage(logoOrig, 0, 0);
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = me.color; g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(logoOrig, 0, 0);
+  logoEl.src = c.toDataURL();
+}
+function setColor(c) { me.color = c; markSwatch(); tintLogo(); }
 customIn.addEventListener('input', () => setColor(customIn.value.toLowerCase()));
 function parseHex(t) {
   t = t.trim().replace(/^#/, '').toLowerCase();
