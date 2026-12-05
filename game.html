@@ -715,6 +715,7 @@ function resize() {
   W = cv.width = Math.round(innerWidth * DPR); H = cv.height = Math.round(innerHeight * DPR);
   zoom = H / VIEW_H;
   if (zoom * map.w < W) zoom = W / map.w;
+  if (zoom * map.h < H) zoom = H / map.h;
 }
 addEventListener('resize', resize);
 
@@ -903,8 +904,8 @@ function render(now) {
   // camera centered on the player (feet slightly below center), clamped to the map
   const vw = W / zoom, vh = H / zoom;
   let tx = self.x - vw / 2, ty = self.y - CUBE_H / 2 - vh / 2;
-  tx = Math.max(-200, Math.min(map.w + 200 - vw, tx));
-  ty = Math.max(-200, Math.min(map.h + 200 - vh, ty));
+  tx = vw >= map.w ? (map.w - vw) / 2 : Math.max(0, Math.min(map.w - vw, tx));      // stop at the map's edges
+  ty = vh >= map.h ? (map.h - vh) / 2 : Math.max(0, Math.min(map.h - vh, ty));
   if (cam.x === null) { cam.x = tx; cam.y = ty; }
   const ck = 1 - Math.exp(-Math.min(0.05, (now - cam.t) / 1000) * 7); cam.t = now;
   cam.x += (tx - cam.x) * ck; cam.y += (ty - cam.y) * ck;
