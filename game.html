@@ -240,7 +240,15 @@ function tintPixels(sheetData, color) {
 
 function getTinted(color) {
   let c = tintCache.get(color);
-  if (c) return c;
+  if (c) {
+    // low-memory devices can blank a canvas; every couple of seconds check one solid pixel and rebuild from the saved data if it vanished
+    const t = performance.now();
+    if (t - c.__chk > 2000) {
+      c.__chk = t;
+      try { if (c.getContext('2d').getImageData(c.__px, c.__py, 1, 1).data[3] === 0) c.getContext('2d').putImageData(c.__out, 0, 0); } catch (e) {}
+    }
+    return c;
+  }
   const [cr, cg, cb] = hexToRgb(color);
   const w = sheetData.width, h = sheetData.height;
   const out = new ImageData(w, h);
@@ -263,6 +271,8 @@ function getTinted(color) {
   }
   c = document.createElement('canvas'); c.width = w; c.height = h;
   c.getContext('2d').putImageData(out, 0, 0);
+  let pi = 0; for (let i = 3; i < s.length; i += 4) if (s[i] > 250) { pi = (i - 3) / 4; break; }
+  c.__out = out; c.__px = pi % w; c.__py = (pi / w) | 0; c.__chk = performance.now();
   if (tintCache.size > 40) tintCache.delete(tintCache.keys().next().value);
   tintCache.set(color, c);
   return c;
