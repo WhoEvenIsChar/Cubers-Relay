@@ -148,7 +148,7 @@
   #ask { display:flex; flex-direction:column; gap:8px; align-items:center; width:min(88vw,330px); min-height:20px; }
   #ask .fld { width:100%; text-align:center; font-size:21px; padding:7px 12px; }
   #ask .sm { font-size:20px; padding:6px 18px; }
-  #doorNote { max-width:min(88vw,360px); }
+  #doorNote { max-width:min(88vw,340px); color:rgba(255,255,255,.5); font-size:15px; }
   .pick { display:flex; flex-direction:column; gap:8px; width:100%; }
   .swatches { display:grid; grid-template-columns:repeat(9,1fr); gap:6px; width:100%; }
   .customRow { display:flex; align-items:center; gap:8px; width:100%; }
@@ -1453,12 +1453,12 @@ D.form = (mode, msg, pre) => {
   const n = field('Name', 'text', 14); n.value = pre || '';
   const p = field('Passcode', 'password', 64);
   const kids = [n, p];
-  if (signup) { const pk = makePicker(); door.picker = pickers[pickers.length - 1]; kids.push(pk); }
+  if (signup && !door.rolled) { door.rolled = true; applyColor(PALETTE[Math.floor(Math.random() * 9)]); }   // a random color to start; change it in the menu
   const go = dbtn(signup ? 'Play' : 'Log in', submit, true);
   const sw = el('button', { className: 'link', textContent: signup ? 'I already have an account' : 'I need an account' });
   sw.onclick = () => D.form(signup ? 'login' : 'signup', '', n.value);
   dnote(msg || '');
-  if (!msg && signup) doorNoteEl.textContent = 'No way to reset a passcode. Forget it and this cube is gone.';
+  if (!msg && signup) doorNoteEl.textContent = 'Passcodes cannot be reset, so remember yours. You can change your color in the menu.';
   async function submit() {
     const name = n.value.replace(/\s+/g, ' ').trim();
     if (signup && !NAME_RE.test(name)) { dnote('Names are 3 to 14 letters, numbers, spaces, - or _'); return; }
