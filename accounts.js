@@ -25,9 +25,9 @@ async function verify(token) {
   token = String(token || '').slice(0, 80);
   if (!token) return { ok: false };
   const c = verified.get(token);
-  if (c && c.until > Date.now()) return { ok: true, name: c.name, color: c.color };
+  if (c && c.until > Date.now()) return { ok: true, name: c.name, color: c.color, admin: c.admin };
   const r = await rpc('cubers_verify', { p_token: token });
-  if (r && r.ok) verified.set(token, { name: r.name, color: r.color, until: Date.now() + 60000 });
+  if (r && r.ok) verified.set(token, { name: r.name, color: r.color, admin: !!r.admin, until: Date.now() + 60000 });
   else verified.delete(token);
   return r || { ok: false };
 }
@@ -51,4 +51,7 @@ const friendRequest = (token, name) => rpc('cubers_friend_request', { p_token: t
 const friendRespond = (token, name, accept) => rpc('cubers_friend_respond', { p_token: token, p_name: name, p_accept: !!accept });
 const friendRemove = (token, name) => rpc('cubers_friend_remove', { p_token: token, p_name: name });
 
-module.exports = { verify, nameTaken, signup, login, logout, changePass, setColor, friends, friendRequest, friendRespond, friendRemove };
+const forget = (name) => { const k = String(name).toLowerCase(); for (const [t, c] of verified) if (c.name.toLowerCase() === k) verified.delete(t); };
+const ban = async (token, name, on, reason) => { const r = await rpc('cubers_admin_ban', { p_token: token, p_name: name, p_ban: !!on, p_reason: reason || '' }); if (r && r.ok) forget(name); return r; };
+
+module.exports = { forget, ban, verify, nameTaken, signup, login, logout, changePass, setColor, friends, friendRequest, friendRespond, friendRemove };

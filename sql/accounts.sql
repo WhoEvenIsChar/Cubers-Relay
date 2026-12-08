@@ -10,6 +10,9 @@ create table if not exists cubers.accounts (
   color text,
   fails int not null default 0,
   locked_until timestamptz,
+  is_admin boolean not null default false,        -- the very first account (the game's owner)
+  banned boolean not null default false,
+  ban_reason text,
   created_at timestamptz not null default now()
 );
 create table if not exists cubers.sessions (
@@ -56,9 +59,10 @@ begin
   if length(coalesce(p_pass,'')) < 4 or length(p_pass) > 64 then return json_build_object('ok', false, 'err', 'pass'); end if;
   if (select count(*) from cubers.accounts where created_at > now() - interval '1 minute') > 30 then return json_build_object('ok', false, 'err', 'busy'); end if;
   if exists (select 1 from cubers.accounts where name_lower = lower(n)) then return json_build_object('ok', false, 'err', 'taken'); end if;
-  insert into cubers.accounts(name, name_lower, pass_hash, color)
-    values (n, lower(n), crypt(p_pass, gen_salt('bf', 8)), case when p_color ~ '^#[0-9a-fA-F]{6}$' then lower(p_color) end) returning id into new_id;
-  return json_build_object('ok', true, 'name', n, 'color', p_color, 'token', cubers._new_session(new_id));
+  if exists (select 1 from cubers.accounts) and lower(n) in ('admin','administrator','mod','moderator','staff','owner','system','support','server','cubers','cuber') then return json_build_object('ok', false, 'err', 'taken'); end if;
+  insert into cubers.accounts(name, name_lower, pass_hash, color, is_admin)
+    values (n, lower(n), crypt(p_pass, gen_salt('bf', 8)), case when p_color ~ '^#[0-9a-fA-F]{6}$' then lower(p_color) end, not exists (select 1 from cubers.accounts)) returning id into new_id;
+  return json_build_object('ok', true, 'name', n, 'color', p_color, 'token', cubers._new_session(new_id), 'admin', (select is_admin from cubers.accounts where id = new_id));
 end $$;
 
 create or replace function public.cubers_login(p_name text, p_pass text) returns json
@@ -69,8 +73,9 @@ begin
   if not found then return json_build_object('ok', false, 'err', 'bad'); end if;
   if a.locked_until is not null and a.locked_until > now() then return json_build_object('ok', false, 'err', 'locked'); end if;
   if a.pass_hash = crypt(coalesce(p_pass,''), a.pass_hash) then
+    if a.banned then return json_build_object('ok', false, 'err', 'banned'); end if;
     update cubers.accounts set fails = 0, locked_until = null where id = a.id;
-    return json_build_object('ok', true, 'name', a.name, 'color', a.color, 'token', cubers._new_session(a.id));
+    return json_build_object('ok', true, 'name', a.name, 'color', a.color, 'token', cubers._new_session(a.id), 'admin', a.is_admin);
   end if;
   update cubers.accounts set
     locked_until = case when fails + 1 >= 5 then now() + interval '5 minutes' else locked_until end,
@@ -85,8 +90,9 @@ declare a cubers.accounts%rowtype; aid bigint := cubers._acct(p_token);
 begin
   if aid is null then return json_build_object('ok', false); end if;
   select * into a from cubers.accounts where id = aid;
+  if a.banned then return json_build_object('ok', false, 'err', 'banned'); end if;
   update cubers.sessions set last_used = now() where token_hash = encode(digest(p_token, 'sha256'), 'hex');
-  return json_build_object('ok', true, 'name', a.name, 'color', a.color);
+  return json_build_object('ok', true, 'name', a.name, 'color', a.color, 'admin', a.is_admin);
 end $$;
 
 create or replace function public.cubers_logout(p_token text) returns json
@@ -182,6 +188,19 @@ begin
                           where f.accepted and (f.requester = me or f.target = me)), '[]'::json),
     'incoming', coalesce((select json_agg(a.name order by a.name_lower) from cubers.friends f join cubers.accounts a on a.id = f.requester where not f.accepted and f.target = me), '[]'::json),
     'outgoing', coalesce((select json_agg(a.name order by a.name_lower) from cubers.friends f join cubers.accounts a on a.id = f.target where not f.accepted and f.requester = me), '[]'::json));
+end $$;
+
+create or replace function public.cubers_admin_ban(p_token text, p_name text, p_ban boolean, p_reason text) returns json
+language plpgsql security definer set search_path = cubers, extensions, public as $$
+declare aid bigint := cubers._acct(p_token); target cubers.accounts%rowtype;
+begin
+  if aid is null or not (select is_admin from cubers.accounts where id = aid) then return json_build_object('ok', false, 'err', 'admin'); end if;
+  select * into target from cubers.accounts where name_lower = lower(btrim(coalesce(p_name,'')));
+  if not found then return json_build_object('ok', false, 'err', 'nouser'); end if;
+  if target.is_admin then return json_build_object('ok', false, 'err', 'self'); end if;
+  update cubers.accounts set banned = p_ban, ban_reason = case when p_ban then left(coalesce(p_reason,''), 200) end where id = target.id;
+  if p_ban then delete from cubers.sessions where account_id = target.id; end if;
+  return json_build_object('ok', true, 'name', target.name);
 end $$;
 
 revoke all on function cubers._new_session(bigint), cubers._acct(text) from public, anon, authenticated;

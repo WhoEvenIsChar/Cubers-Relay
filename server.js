@@ -145,12 +145,31 @@ const pub = (p) => ({ id: p.id, name: p.name, base: p.base, color: p.color, x: p
 
 const str = (v, n = 80) => String(v == null ? '' : v).slice(0, n);
 const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-const guestName = () => 'Guest ' + Math.floor(100 + Math.random() * 900);
 const cleanCode = (c) => (/^\S{4,20}$/.test(String(c == null ? '' : c)) ? String(c) : null);   // case matters
 const cleanServerName = (n) => {
   n = String(n == null ? '' : n).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
   return n.length >= 3 && !checkChat(n) ? n : null;
 };
+
+// admin-only commands typed in chat: /ban Name [reason], /unban Name, /kick Name
+async function adminCmd(me, text) {
+  const mt = /^\/(ban|unban|kick)\s+(.{3,30}?)(?:\s+--\s*(.*))?$/i.exec(text.trim());
+  const say = (s) => send(me.ws, { t: 'sys', text: s });
+  if (!mt) return say('Try: /ban Name -- reason, /unban Name, or /kick Name');
+  const cmd = mt[1].toLowerCase(), name = mt[2].trim(), key = name.toLowerCase();
+  if (key === me.acct) return say('That is you!');
+  const hits = [];
+  for (const r of rooms.values()) for (const p of r.players.values()) if (p.acct === key) hits.push(p);
+  if (cmd === 'kick') {
+    if (!hits.length) return say(name + ' is not online.');
+    for (const p of hits) { send(p.ws, { t: 'closed', why: 'kicked' }); try { p.ws.close(); } catch (e) {} }
+    return say('Kicked ' + name + '.');
+  }
+  const r = await accounts.ban(me.token, name, cmd === 'ban', mt[3]);
+  if (!r || !r.ok) return say(r && r.err === 'nouser' ? 'No account called ' + name + '.' : r && r.err === 'self' ? 'You cannot ban the admin.' : 'Could not do that right now.');
+  if (cmd === 'ban') for (const p of hits) { send(p.ws, { t: 'closed', why: 'banned' }); try { p.ws.close(); } catch (e) {} }
+  say((cmd === 'ban' ? 'Banned ' : 'Unbanned ') + r.name + '.');
+}
 
 // who is online (accounts only), for friends lists
 function presence() {
@@ -206,11 +225,11 @@ wss.on('connection', (ws, req) => {
     // ---- accounts (username + passcode; the database checks them) ----
     if (m.t === 'auth') {
       const op = str(m.op, 12);
-      if (!hit(ip, 'auth', op === 'verify' || op === 'logout' ? 40 : 12, 60000)) return send(ws, { t: 'auth', op, ok: false, err: 'slow' });
+      if (!hit(ip, 'auth', op === 'verify' || op === 'logout' ? 40 : (+process.env.AUTH_LIMIT || 12), 60000)) return send(ws, { t: 'auth', op, ok: false, err: 'slow' });
       let r;
       if (op === 'signup') {
         const n = str(m.name, 30).replace(/\s+/g, ' ').trim();
-        r = (!n || checkName(n)) ? { ok: false, err: 'name' } : await accounts.signup(n, str(m.pass, 64), cleanColor(m.color));
+        r = (!n || checkName(n)) ? { ok: false, err: 'name' } : !hit(ip, 'signup', +process.env.SIGNUP_LIMIT || 10, 3600000) ? { ok: false, err: 'slow' } : await accounts.signup(n, str(m.pass, 64), cleanColor(m.color));
       } else if (op === 'login') r = await accounts.login(str(m.name, 30), str(m.pass, 64));
       else if (op === 'verify') r = await accounts.verify(str(m.token));
       else if (op === 'logout') r = await accounts.logout(str(m.token));
@@ -219,7 +238,7 @@ wss.on('connection', (ws, req) => {
       else return;
       const out = { t: 'auth', op, ok: !!(r && r.ok) };
       if (r && r.err) out.err = r.err;
-      if (r && r.ok) { if (r.name) out.name = r.name; if (r.color) out.color = r.color; if (r.token) out.token = r.token; }
+      if (r && r.ok) { if (r.name) out.name = r.name; if (r.color) out.color = r.color; if (r.token) out.token = r.token; if (r.admin) out.admin = true; }
       send(ws, out);
       return;
     }
@@ -238,7 +257,7 @@ wss.on('connection', (ws, req) => {
     }
     // ---- player-made servers ----
     if (m.t === 'findcode') {      // "I have a code": which server does it open?
-      if (!hit(ip, 'code', 10, 60000)) return send(ws, { t: 'badcode', slow: true });
+      if (!hit(ip, 'code', +process.env.CODE_LIMIT || 10, 60000)) return send(ws, { t: 'badcode', slow: true });
       const code = String(m.code == null ? '' : m.code).slice(0, 20);
       const r = privateRooms().find(x => x.code === code);
       return send(ws, r ? { t: 'found', id: r.id, map: r.mapId, name: r.name } : { t: 'badcode' });
@@ -268,31 +287,31 @@ wss.on('connection', (ws, req) => {
         const r = rooms.get(str(m.room || m.map, 40));
         if (!r) { send(ws, { t: 'nomap' }); ws.close(); return; }
         let acct = null;
-        if (m.token) { const v = await accounts.verify(str(m.token)); if (v && v.ok) acct = v; }
+        const v = await accounts.verify(str(m.token));
+        if (v && v.ok) acct = v;
+        else { send(ws, v && v.err === 'banned' ? { t: 'closed', why: 'banned' } : { t: 'login' }); ws.close(); return; }   // an account is needed to play
         if (!r.official) {                                  // a player-made server: the code (case matters) lets you in; its creator walks right in
           const creator = acct && acct.name.toLowerCase() === r.creator.toLowerCase();
           if (!creator) {
-            if (!hit(ip, 'code', 10, 60000)) { send(ws, { t: 'badcode', slow: true }); ws.close(); return; }
+            if (!hit(ip, 'code', +process.env.CODE_LIMIT || 10, 60000)) { send(ws, { t: 'badcode', slow: true }); ws.close(); return; }
             if (String(m.code == null ? '' : m.code) !== r.code) { send(ws, { t: 'badcode' }); ws.close(); return; }
           }
         }
         if (r.players.size >= r.max) { send(ws, { t: 'full' }); ws.close(); return; }
-        let base;
-        if (acct) base = acct.name;
-        else { base = cleanName(m.name); if (await accounts.nameTaken(base)) base = guestName(); }   // account names are reserved
+        const base = acct.name;
         if (ws.readyState !== 1) return;
-        const acctKey = acct ? acct.name.toLowerCase() : null;
+        const acctKey = acct.name.toLowerCase();
         if (acctKey) for (const o of rooms.values()) for (const p of o.players.values()) if (p.acct === acctKey) { send(p.ws, { t: 'closed', why: 'other' }); try { p.ws.close(); } catch (e) {} }   // one session per account
         room = r; room.emptySince = 0;
         me = {
-          id: nextId++, ws, acct: acctKey, locked: !!acct,
+          id: nextId++, ws, acct: acctKey, locked: true, admin: !!acct.admin, token: str(m.token),
           base, name: uniqueName(room, base, 0), color: cleanColor(m.color), h: m.h ? 1 : 0,
           x: num(m.x, 0, room.w, room.w / 2), y: num(m.y, 0, room.h, room.h / 2),
           f: 1, m: 0, lastChat: 0
         };
         room.players.set(me.id, me);
         const owner = !room.official && acctKey && acctKey === room.creator.toLowerCase();
-        send(ws, { t: 'welcome', id: me.id, map: room.mapId, room: room.id, official: room.official, serverName: room.name || null, creator: room.creator || null, owner: !!owner, code: owner ? room.code : undefined, acct: acct ? acct.name : null, players: [...room.players.values()].map(pub) });
+        send(ws, { t: 'welcome', id: me.id, map: room.mapId, room: room.id, official: room.official, serverName: room.name || null, creator: room.creator || null, owner: !!owner, code: owner ? room.code : undefined, acct: acct.name, admin: !!acct.admin, players: [...room.players.values()].map(pub) });
         broadcast(room, { t: 'join', p: pub(me) }, ws);
       } finally { joining = false; }
       return;
@@ -306,6 +325,7 @@ wss.on('connection', (ws, req) => {
       me.m = m.m ? 1 : 0;
       room.dirty = true;
     } else if (m.t === 'chat') {
+      if (me.admin && typeof m.text === 'string' && m.text[0] === '/') { await adminCmd(me, m.text); return; }
       const now = Date.now();
       if (now - me.lastChat < CHAT_MIN_GAP) return;
       const text = String(m.text == null ? '' : m.text).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, CHAT_MAX);
@@ -317,11 +337,6 @@ wss.on('connection', (ws, req) => {
       me.lastText = text; me.lastTextAt = now;
       broadcast(room, { t: 'chat', id: me.id, name: me.name, text });
     } else if (m.t === 'look') {
-      if (!me.locked) {                                  // signed-in players keep their account name
-        let b = cleanName(m.name);
-        if (await accounts.nameTaken(b)) b = guestName();
-        me.base = b; me.name = uniqueName(room, me.base, me.id);
-      }
       me.color = cleanColor(m.color);
       broadcast(room, { t: 'look', id: me.id, name: me.name, base: me.base, color: me.color });
     } else if (m.t === 'hide') {      // hide/show my dot on everyone's minimap
