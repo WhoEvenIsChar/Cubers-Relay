@@ -154,7 +154,7 @@ const cleanServerName = (n) => {
 // admin-only commands typed in chat: /ban Name [reason], /unban Name, /kick Name
 async function adminCmd(me, text) {
   const mt = /^\/(ban|unban|kick)\s+(.{3,30}?)(?:\s+--\s*(.*))?$/i.exec(text.trim());
-  const say = (s) => send(me.ws, { t: 'sys', text: s });
+  const say = (s) => send(me.ws, { t: 'sys', text: s, admin: true });
   if (!mt) return say('Try: /ban Name -- reason, /unban Name, or /kick Name');
   const cmd = mt[1].toLowerCase(), name = mt[2].trim(), key = name.toLowerCase();
   if (key === me.acct) return say('That is you!');
@@ -324,6 +324,11 @@ wss.on('connection', (ws, req) => {
       me.f = m.f === -1 ? -1 : 1;
       me.m = m.m ? 1 : 0;
       room.dirty = true;
+    } else if (m.t === 'admin') {
+      if (!me.admin) return;
+      const cmd = String(m.cmd), name = String(m.name || '').slice(0, 30), why = String(m.reason || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80);
+      if (!/^(ban|unban|kick)$/.test(cmd)) return;
+      await adminCmd(me, '/' + cmd + ' ' + name + (why ? ' -- ' + why : ''));
     } else if (m.t === 'chat') {
       if (me.admin && typeof m.text === 'string' && m.text[0] === '/') { await adminCmd(me, m.text); return; }
       const now = Date.now();

@@ -175,6 +175,8 @@
   #mePick { display:block; } #mePick[hidden] { display:none; }
   #meSettings { display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--line); padding-top:10px; }
   .rowS { display:flex; align-items:center; gap:10px; font-size:18px; } .rowS span { width:74px; flex:none; } .rowS input { flex:1; min-width:0; }
+  #dAdmin > * { flex:none; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .meSub { font-size:14px; opacity:.5; text-align:center; line-height:1.4; }
   #topR { position:absolute; top:14px; right:14px; display:flex; gap:8px; }
   #topR > button { position:static !important; pointer-events:auto; }
@@ -208,7 +210,7 @@
 </div>
 
 <div id="drawer">
-  <div class="dHead"><div class="tabrow"><button class="tab on" data-tab="places">Places</button><button class="tab" data-tab="friends">Friends</button><button class="tab" data-tab="me">Me</button></div><button class="sm" id="dClose" title="Close">x</button></div>
+  <div class="dHead"><div class="tabrow"><button class="tab on" data-tab="places">Places</button><button class="tab" data-tab="friends">Friends</button><button class="tab" data-tab="me">Me</button><button class="tab" data-tab="admin" id="adminTab" hidden>Admin</button></div><button class="sm" id="dClose" title="Close">x</button></div>
   <div class="dBody" id="dPlaces">
     <div class="lbl2">Hangouts</div><div class="list" id="maps"></div>
     <div class="lbl2">Player servers</div><div class="list" id="servers"></div>
@@ -223,6 +225,7 @@
     <div id="mePick" hidden></div>
     <div id="meSettings"></div>
   </div>
+  <div class="dBody" id="dAdmin" hidden></div>
   <div id="menuNote" class="note"></div>
 </div>
 
@@ -583,14 +586,14 @@ const net = {
         self.id = m.id; players.clear();
         for (const p of m.players) { if (p.id !== self.id) addPlayer(p); else adoptLook(p); }
         curRoom = { id: m.room, official: !!m.official, name: m.serverName, creator: m.creator, owner: !!m.owner, code: m.code };
-        isAdmin = !!m.admin; renderMaps(); renderServers();
+        isAdmin = !!m.admin; $('adminTab').hidden = !isAdmin; renderMaps(); renderServers();
         setStatus('You\'re in ' + (curRoom.official ? (map.title || 'the hangout') : curRoom.name), true);
         updateOnline();
         addLog('', '', 'You joined. Say hi with Enter.', true);
         break;
       case 'full': backToMenu('That server is full right now.'); break;
       case 'login': backToMenu('', 'login'); break;
-      case 'sys': addLog('', '', m.text, true); break;
+      case 'sys': if (m.admin) note(m.text, true); else addLog('', '', m.text, true); break;
       case 'badcode': backToMenu(m.slow ? 'Too many tries. Wait a minute.' : 'Wrong server code. Capital letters matter.'); break;
       case 'nomap': backToMenu('That server is gone.'); break;
       case 'closed': backToMenu(m.why === 'other' ? 'You signed in somewhere else.' : m.why === 'kicked' ? 'You were kicked out.' : m.why === 'banned' ? '' : 'That server was closed.', m.why); break;
@@ -1282,10 +1285,11 @@ function fetchLobby() {
 function showTab(t) {
   curTab = t;
   for (const b of document.querySelectorAll('.tab[data-tab]')) b.classList.toggle('on', b.dataset.tab === t);
-  $('dPlaces').hidden = t !== 'places'; $('dFriends').hidden = t !== 'friends'; $('dMe').hidden = t !== 'me';
+  $('dPlaces').hidden = t !== 'places'; $('dFriends').hidden = t !== 'friends'; $('dMe').hidden = t !== 'me'; $('dAdmin').hidden = t !== 'admin';
   note('');
   if (t === 'friends') loadFriends();
   if (t === 'places') fetchLobby();
+  if (t === 'admin') buildAdmin();
   if (t === 'me') { $('mePick').hidden = true; $('colorBtn').textContent = 'Change color'; buildMe(); }
 }
 for (const b of document.querySelectorAll('.tab[data-tab]')) b.onclick = () => showTab(b.dataset.tab);
@@ -1304,11 +1308,11 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && drawerOpen() && $('
 /* ---- who am I ---- */
 function setAcct(r) {
   acct = { name: r.name, token: r.token }; store.set('cubers_acct', acct);
-  me.name = r.name; self.name = r.name; isAdmin = !!r.admin;
+  me.name = r.name; self.name = r.name; isAdmin = !!r.admin; $('adminTab').hidden = !isAdmin;
   if (r.color && /^#[0-9a-f]{6}$/i.test(r.color)) applyColor(r.color.toLowerCase());
   saveMe();
 }
-function signOutLocal() { acct = null; isAdmin = false; friendsData = null; store.set('cubers_acct', null); updatePill(); }
+function signOutLocal() { acct = null; isAdmin = false; $('adminTab').hidden = true; friendsData = null; store.set('cubers_acct', null); updatePill(); }
 async function logout() { const tk = acct && acct.token; signOutLocal(); if (tk) rpc({ t: 'auth', op: 'logout', token: tk }, 'auth', 8000); }
 
 /* ---- little modal helper ---- */
@@ -1366,7 +1370,30 @@ function buildMe() {
   pw.onclick = passModal;
   out.onclick = async () => { await logout(); backToMenu(''); };
   box.append(el('div', { className: 'row' }, pw, out));
-  if (isAdmin) box.append(el('div', { className: 'meSub', textContent: 'Admin chat commands: /ban Name -- reason, /unban Name, /kick Name' }));
+}
+
+/* ---- admin tab: ban / unban / kick ---- */
+function buildAdmin() {
+  const box = $('dAdmin'); box.innerHTML = '';
+  if (!isAdmin) return;
+  const nm = field('Player name', 'text', 14), why = field('Reason (optional)', 'text', 80);
+  const act = cmd => () => {
+    const name = nm.value.trim(); if (name.length < 3) { note('Type a player name first.'); return; }
+    if (cmd === 'ban' && !confirmBan(name)) return;
+    net.send({ t: 'admin', cmd, name, reason: why.value.trim() });
+  };
+  let armed = '';
+  const confirmBan = name => { if (armed === name) { armed = ''; ban.textContent = 'Ban'; return true; } armed = name; ban.textContent = 'Really ban?'; return false; };
+  const kick = el('button', { className: 'sm', textContent: 'Kick' }), ban = el('button', { className: 'sm', textContent: 'Ban' }), unban = el('button', { className: 'sm', textContent: 'Unban' });
+  kick.onclick = act('kick'); ban.onclick = act('ban'); unban.onclick = act('unban');
+  nm.addEventListener('input', () => { armed = ''; ban.textContent = 'Ban'; });
+  box.append(el('div', { className: 'lbl2', textContent: 'In this room' }));
+  const here = el('div', { className: 'chips' });
+  const names = [...players.values()].map(p => p.name).filter(n => n && n !== me.name);
+  if (!names.length) here.append(el('div', { className: 'empty', textContent: 'Nobody else is here.' }));
+  for (const n of names) { const c = el('button', { className: 'sm', textContent: n }); c.onclick = () => { nm.value = n; nm.dispatchEvent(new Event('input')); }; here.append(c); }
+  box.append(here, el('div', { className: 'lbl2', textContent: 'Do something' }), nm, why, el('div', { className: 'row' }, kick, ban, unban),
+    el('div', { className: 'meSub', textContent: 'Kick sends them out, but they can come back. Ban locks the account until you unban it.' }));
 }
 
 /* ---- servers ---- */
