@@ -141,7 +141,7 @@
   /* ---------- front door ---------- */
   #title { justify-content:safe center; }
   #stage { display:flex; flex-direction:column; align-items:center; gap:12px; margin-top:4px; }
-  #say { position:relative; display:grid; width:min(88vw,380px); background:#fff; color:#2b2b33; border:3px solid #440a00; border-radius:16px; padding:8px 16px; font-size:21px; line-height:1.3; text-align:center; align-items:center; }
+  #say { display:none !important; position:relative; width:min(88vw,380px); background:#fff; color:#2b2b33; border:3px solid #440a00; border-radius:16px; padding:8px 16px; font-size:21px; line-height:1.3; text-align:center; align-items:center; }
   #say span { grid-area:1/1; }
   #sayGhost { visibility:hidden; }
   #say::after { content:''; position:absolute; left:50%; bottom:-12px; margin-left:-9px; border:9px solid transparent; border-top-color:#440a00; border-bottom:0; }
@@ -151,6 +151,7 @@
   #doorNote { max-width:min(88vw,360px); }
   .pick { display:flex; flex-direction:column; gap:8px; width:100%; }
   .swatches { display:grid; grid-template-columns:repeat(9,1fr); gap:6px; width:100%; }
+  #ask .customRow { display:none; }
   .customRow { display:flex; align-items:center; gap:8px; width:100%; }
   .customC { width:40px; height:30px; border:1px solid var(--line); border-radius:8px; padding:0; background:none; cursor:pointer; flex:none; }
   .fld.hexIn { font-size:18px; letter-spacing:.06em; text-align:left; }
@@ -1410,10 +1411,7 @@ setInterval(() => { if (acct && inGame && !document.hidden && $('modal').classLi
 const door = { typer: 0, name: '' };
 const doorNoteEl = $('doorNote');
 function dnote(t, ok) { doorNoteEl.textContent = t || ''; doorNoteEl.className = 'note' + (ok ? ' ok' : ''); }
-function say(text) {                      // shown at once, no typing, no blips
-  clearInterval(door.typer);
-  $('sayGhost').textContent = text; $('sayText').textContent = text;
-}
+function say(text) { dnote(text, true); }
 const setAsk = (...kids) => $('ask').replaceChildren(...kids);
 const dbtn = (label, fn, main) => { const b = el('button', { className: 'sm' + (main ? ' main' : ''), textContent: label }); b.onclick = fn; return b; };
 const brow = (...k) => el('div', { className: 'row', style: 'justify-content:center;gap:10px;flex-wrap:wrap' }, ...k);
@@ -1421,88 +1419,47 @@ function enterKey(input, fn) { input.addEventListener('keydown', e => { if (e.ke
 function showDoor() { titleEl.classList.remove('hidden'); }
 
 const D = {};
-D.hello = () => {
-  showDoor(); dnote('');
-  say("Hi there! I don't think we've met.");
-  setAsk(brow(dbtn("I'm new", () => D.name(), true), dbtn("I've been here before", () => D.login())));
-};
-D.name = (pre, msg) => {
-  showDoor(); dnote('');
-  say(msg || 'What should I call you?');
-  const n = field('Your name', 'text', 14); n.value = pre || '';
-  const next = () => {
-    const v = n.value.replace(/\s+/g, ' ').trim();
-    if (!NAME_RE.test(v)) { dnote('Use 3 to 14 letters, numbers, spaces, - or _'); return; }
-    door.name = v; D.color();
-  };
-  enterKey(n, next);
-  setAsk(n, brow(dbtn('Next', next, true), dbtn('Back', D.hello)));
-  setTimeout(() => n.focus(), 60);
-};
-D.color = () => {
-  dnote('');
-  say('Nice to meet you, ' + door.name + '! Pick your color.');
-  setAsk(makePicker(), brow(dbtn('Next', D.pass, true), dbtn('Back', () => D.name(door.name))));
-};
-D.pass = () => {
-  dnote('Nobody can reset a passcode. If you forget it, this cube is gone for good.');
-  say('Last thing! Make a secret passcode that only you know.');
-  const p = field('Secret passcode', 'password', 64), p2 = field('Again, to be sure', 'password', 64);
-  const go = dbtn('Hop in!', submit, true), back = dbtn('Back', D.color);
-  async function submit() {
-    if (p.value.length < 4) { dnote('Make it at least 4 characters.'); return; }
-    if (p.value !== p2.value) { dnote('Those two do not match.'); return; }
-    go.disabled = back.disabled = true; dnote('Making your cube...', true);
-    const r = await rpc({ t: 'auth', op: 'signup', name: door.name, pass: p.value, color: me.color }, 'auth');
-    go.disabled = back.disabled = false;
-    if (r && r.ok) { dnote(''); setAcct(r); say('Welcome, ' + r.name + '!'); setAsk(); await sleep(1100); startSession(); return; }
-    const e = r && r.err;
-    if (e === 'taken') D.name(door.name, 'Oh no, someone already has that name. Try another?');
-    else if (e === 'name') D.name(door.name, 'Hmm, that name did not work. Try a different one?');
-    else dnote(r ? errText(e) : 'Could not reach the server. Try again.');
-  }
-  enterKey(p, () => p2.focus()); enterKey(p2, submit);
-  setAsk(p, p2, brow(go, back));
-  setTimeout(() => p.focus(), 60);
-};
-D.login = (msg, pre) => {
-  showDoor(); dnote('');
-  say(msg || 'Welcome back! What is your name?');
-  const n = field('Your name', 'text', 14); n.value = pre || '';
-  const next = () => { const v = n.value.trim(); if (!v) { dnote('Type your name first.'); return; } D.loginPass(v); };
-  enterKey(n, next);
-  setAsk(n, brow(dbtn('Next', next, true), dbtn('Back', D.hello)));
-  setTimeout(() => n.focus(), 60);
-};
-D.loginPass = (name) => {
-  dnote('');
-  say('And your secret passcode?');
+// one compact screen: name + passcode (+ color when signing up)
+D.form = (mode, msg, pre) => {
+  showDoor();
+  if (door.picker) { const i = pickers.indexOf(door.picker); if (i >= 0) pickers.splice(i, 1); door.picker = null; }
+  const signup = mode === 'signup';
+  const n = field('Name', 'text', 14); n.value = pre || '';
   const p = field('Passcode', 'password', 64);
-  const go = dbtn('Go!', submit, true), back = dbtn('Back', () => D.login(null, name));
+  const kids = [n, p];
+  if (signup) { const pk = makePicker(); door.picker = pickers[pickers.length - 1]; kids.push(pk); }
+  const go = dbtn(signup ? 'Play' : 'Log in', submit, true);
+  const sw = el('button', { className: 'link', textContent: signup ? 'I already have an account' : 'I need an account' });
+  sw.onclick = () => D.form(signup ? 'login' : 'signup', '', n.value);
+  dnote(msg || (signup ? 'No way to reset a passcode. Forget it and this cube is gone.' : ''), !!msg && false);
   async function submit() {
-    if (!p.value) return;
-    go.disabled = back.disabled = true; dnote('Checking...', true);
-    const r = await rpc({ t: 'auth', op: 'login', name, pass: p.value }, 'auth');
-    go.disabled = back.disabled = false;
-    if (r && r.ok) { dnote(''); setAcct(r); say('Good to see you, ' + r.name + '!'); setAsk(); await sleep(1100); startSession(); return; }
+    const name = n.value.replace(/\s+/g, ' ').trim();
+    if (signup && !NAME_RE.test(name)) { dnote('Names are 3 to 14 letters, numbers, spaces, - or _'); return; }
+    if (!name) { dnote('Type your name.'); return; }
+    if (signup && p.value.length < 4) { dnote('Passcode needs at least 4 characters.'); return; }
+    if (!p.value) { dnote('Type your passcode.'); return; }
+    go.disabled = true; dnote(signup ? 'Making your cube...' : 'Checking...', true);
+    const r = await rpc(signup ? { t: 'auth', op: 'signup', name, pass: p.value, color: me.color } : { t: 'auth', op: 'login', name, pass: p.value }, 'auth');
+    go.disabled = false;
+    if (r && r.ok) { dnote(''); setAcct(r); startSession(); return; }
     const e = r && r.err;
     if (e === 'banned') { D.banned(); return; }
-    dnote(r ? (e === 'bad' ? 'Hmm, that is not right. Try again?' : errText(e)) : 'Could not reach the server. Try again.');
-    p.value = ''; p.focus();
+    dnote(r ? (e === 'bad' ? 'Wrong name or passcode.' : errText(e)) : 'Could not reach the server. Try again.');
+    if (!signup) { p.value = ''; p.focus(); }
   }
-  enterKey(p, submit);
-  setAsk(p, brow(go, back));
-  setTimeout(() => p.focus(), 60);
+  enterKey(n, () => p.focus()); enterKey(p, submit);
+  setAsk(...kids, go, sw);
+  setTimeout(() => (n.value ? p : n).focus(), 60);
 };
 D.banned = () => {
   showDoor(); dnote('');
   say('This cube has been banned, so it cannot come in.');
-  setAsk(brow(dbtn('Back', D.hello)));
+  setAsk(brow(dbtn('Back', () => D.form('login'))));
 };
 D.resume = (msg) => {
   showDoor(); dnote('');
   say((msg ? msg + ' ' : 'Hi ' + acct.name + '! ') + 'Ready to hop in?');
-  setAsk(brow(dbtn('Hop in', () => startSession(), true), dbtn('Not me', async () => { await logout(); D.hello(); })));
+  setAsk(brow(dbtn('Hop in', () => startSession(), true), dbtn('Not me', async () => { await logout(); D.form('signup'); })));
 };
 
 /* ---- starting and leaving the game ---- */
@@ -1522,7 +1479,7 @@ function backToMenu(msg, why) {
   for (const k in keys) delete keys[k];
   fetchLobby();
   if (why === 'banned') { signOutLocal(); D.banned(); return; }
-  if (why === 'login' || !acct) { signOutLocal(); D.login('Please log in again!'); return; }
+  if (why === 'login' || !acct) { signOutLocal(); D.form('login', 'Please log in again!'); return; }
   D.resume(msg);
 }
 async function joinSel() {
@@ -1569,10 +1526,10 @@ if (acct) {                                   // already signed in: check the sa
   rpc({ t: 'auth', op: 'verify', token: acct.token }, 'auth', 70000).then(r => {
     if (r && r.ok) { setAcct({ name: r.name, token: acct.token, color: r.color, admin: r.admin }); startSession(); }
     else if (r && r.err === 'banned') { signOutLocal(); D.banned(); }
-    else if (r && r.err !== 'down' && r.err !== 'slow') { const n = acct.name; signOutLocal(); D.login('Please log in again!', n); }
+    else if (r && r.err !== 'down' && r.err !== 'slow') { const n = acct.name; signOutLocal(); D.form('login', 'Please log in again!', n); }
     else startSession();
   });
-} else D.hello();
+} else D.form('signup');
 resize(); requestAnimationFrame(frame); requestAnimationFrame(drawPreview); requestAnimationFrame(drawBg);
 
 // test hook (harmless in production)
