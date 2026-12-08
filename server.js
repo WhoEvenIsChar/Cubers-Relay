@@ -276,7 +276,7 @@ wss.on('connection', (ws, req) => {
       if (privateRooms().some(r => r.code === code)) return send(ws, { t: 'made', ok: false, err: 'used' });   // every code opens exactly one server
       const max = Math.max(2, Math.min(40, parseInt(m.max, 10) || 20));
       const id = 'p' + (nextRoom++).toString(36);
-      rooms.set(id, { id, mapId: mp.id, w: mp.w, h: mp.h, players: new Map(), dirty: false, official: false, name, creator: v.name, code, max, emptySince: Date.now() });
+      rooms.set(id, { id, mapId: mp.id, w: mp.w, h: mp.h, players: new Map(), dirty: false, official: false, name, creator: v.name, code, max, emptySince: Date.now(), bans: new Set() });
       send(ws, { t: 'made', ok: true, id });
       return;
     }
@@ -297,6 +297,7 @@ wss.on('connection', (ws, req) => {
             if (String(m.code == null ? '' : m.code) !== r.code) { send(ws, { t: 'badcode' }); ws.close(); return; }
           }
         }
+        if (r.bans && r.bans.has(acct.name.toLowerCase())) { send(ws, { t: 'closed', why: 'roombanned' }); ws.close(); return; }
         if (r.players.size >= r.max) { send(ws, { t: 'full' }); ws.close(); return; }
         const base = acct.name;
         if (ws.readyState !== 1) return;
@@ -311,7 +312,7 @@ wss.on('connection', (ws, req) => {
         };
         room.players.set(me.id, me);
         const owner = !room.official && acctKey && acctKey === room.creator.toLowerCase();
-        send(ws, { t: 'welcome', id: me.id, map: room.mapId, room: room.id, official: room.official, serverName: room.name || null, creator: room.creator || null, owner: !!owner, code: owner ? room.code : undefined, acct: acct.name, admin: !!acct.admin, players: [...room.players.values()].map(pub) });
+        send(ws, { t: 'welcome', id: me.id, map: room.mapId, room: room.id, official: room.official, serverName: room.name || null, creator: room.creator || null, owner: !!owner, code: owner ? room.code : undefined, bans: owner ? [...room.bans] : undefined, acct: acct.name, admin: !!acct.admin, players: [...room.players.values()].map(pub) });
         broadcast(room, { t: 'join', p: pub(me) }, ws);
       } finally { joining = false; }
       return;
@@ -347,6 +348,18 @@ wss.on('connection', (ws, req) => {
     } else if (m.t === 'hide') {      // hide/show my dot on everyone's minimap
       me.h = m.on ? 1 : 0;
       broadcast(room, { t: 'hide', id: me.id, on: me.h });
+    } else if (m.t === 'own') {                              // the owner of a player-made server: kick / ban / unban, for that server only
+      const owner = !room.official && me.acct && me.acct === room.creator.toLowerCase();
+      if (!owner) return;
+      const say = s => send(ws, { t: 'sys', text: s, admin: true }), key = String(m.name || '').trim().toLowerCase().slice(0, 30), cmd = String(m.cmd);
+      if (!/^(kick|ban|unban)$/.test(cmd) || key.length < 3) return;
+      if (key === me.acct) return say('That is you!');
+      const hit = [...room.players.values()].find(p => p.acct === key);
+      if (hit && hit.admin) return say('You cannot do that to the game admin.');
+      if (cmd === 'unban') { const was = room.bans.delete(key); send(ws, { t: 'srvbans', bans: [...room.bans] }); return say(was ? 'Unbanned ' + key + ' from this server.' : key + ' was not banned here.'); }
+      if (cmd === 'ban') { room.bans.add(key); send(ws, { t: 'srvbans', bans: [...room.bans] }); }
+      if (hit) { send(hit.ws, { t: 'closed', why: cmd === 'ban' ? 'roombanned' : 'roomkicked' }); try { hit.ws.close(); } catch (e) {} }
+      say(cmd === 'ban' ? 'Banned ' + key + ' from this server.' : hit ? 'Kicked ' + key + ' from this server.' : key + ' is not here.');
     } else if (m.t === 'setcode' || m.t === 'closeserver') {   // only the creator of a player-made server
       const owner = !room.official && me.acct && me.acct === room.creator.toLowerCase();
       if (!owner) return;

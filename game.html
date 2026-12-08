@@ -175,7 +175,7 @@
   #mePick { display:block; } #mePick[hidden] { display:none; }
   #meSettings { display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--line); padding-top:10px; }
   .rowS { display:flex; align-items:center; gap:10px; font-size:18px; } .rowS span { width:74px; flex:none; } .rowS input { flex:1; min-width:0; }
-  #dAdmin > * { flex:none; }
+  #dAdmin > *, #dServer > * { flex:none; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .meSub { font-size:14px; opacity:.5; text-align:center; line-height:1.4; }
   #topR { position:absolute; top:14px; right:14px; display:flex; gap:8px; }
@@ -210,7 +210,7 @@
 </div>
 
 <div id="drawer">
-  <div class="dHead"><div class="tabrow"><button class="tab on" data-tab="places">Places</button><button class="tab" data-tab="friends">Friends</button><button class="tab" data-tab="me">Me</button><button class="tab" data-tab="admin" id="adminTab" hidden>Admin</button></div><button class="sm" id="dClose" title="Close">x</button></div>
+  <div class="dHead"><div class="tabrow"><button class="tab on" data-tab="places">Places</button><button class="tab" data-tab="friends">Friends</button><button class="tab" data-tab="me">Me</button><button class="tab" data-tab="server" id="serverTab" hidden>Server</button><button class="tab" data-tab="admin" id="adminTab" hidden>Admin</button></div><button class="sm" id="dClose" title="Close">x</button></div>
   <div class="dBody" id="dPlaces">
     <div class="lbl2">Hangouts</div><div class="list" id="maps"></div>
     <div class="lbl2">Player servers</div><div class="list" id="servers"></div>
@@ -225,6 +225,7 @@
     <div id="mePick" hidden></div>
     <div id="meSettings"></div>
   </div>
+  <div class="dBody" id="dServer" hidden></div>
   <div class="dBody" id="dAdmin" hidden></div>
   <div id="menuNote" class="note"></div>
 </div>
@@ -585,7 +586,8 @@ const net = {
       case 'welcome':
         self.id = m.id; players.clear();
         for (const p of m.players) { if (p.id !== self.id) addPlayer(p); else adoptLook(p); }
-        curRoom = { id: m.room, official: !!m.official, name: m.serverName, creator: m.creator, owner: !!m.owner, code: m.code };
+        curRoom = { id: m.room, official: !!m.official, name: m.serverName, creator: m.creator, owner: !!m.owner, code: m.code, bans: m.bans || [] };
+        $('serverTab').hidden = !curRoom.owner;
         isAdmin = !!m.admin; $('adminTab').hidden = !isAdmin; renderMaps(); renderServers();
         setStatus('You\'re in ' + (curRoom.official ? (map.title || 'the hangout') : curRoom.name), true);
         updateOnline();
@@ -596,7 +598,8 @@ const net = {
       case 'sys': if (m.admin) note(m.text, true); else addLog('', '', m.text, true); break;
       case 'badcode': backToMenu(m.slow ? 'Too many tries. Wait a minute.' : 'Wrong server code. Capital letters matter.'); break;
       case 'nomap': backToMenu('That server is gone.'); break;
-      case 'closed': backToMenu(m.why === 'other' ? 'You signed in somewhere else.' : m.why === 'kicked' ? 'You were kicked out.' : m.why === 'banned' ? '' : 'That server was closed.', m.why); break;
+      case 'closed': backToMenu(m.why === 'other' ? 'You signed in somewhere else.' : m.why === 'kicked' ? 'You were kicked out.' : m.why === 'banned' ? '' : m.why === 'roomkicked' ? 'The server owner kicked you out of that server.' : m.why === 'roombanned' ? 'You are banned from that server.' : 'That server was closed.', m.why); break;
+      case 'srvbans': if (curRoom) { curRoom.bans = m.bans || []; if (curTab === 'server') buildServer(); } break;
       case 'codeset': if (m.ok) { if (curRoom) curRoom.code = m.code; } if (net.onCodeSet) net.onCodeSet(m); break;
       case 'join': if (m.p.id !== self.id) { addPlayer(m.p); addLog('', '', m.p.name + ' joined', true); updateOnline(); } break;
       case 'leave': { const p = players.get(m.id); if (p) { addLog('', '', p.name + ' left', true); players.delete(m.id); updateOnline(); } break; }
@@ -1285,11 +1288,12 @@ function fetchLobby() {
 function showTab(t) {
   curTab = t;
   for (const b of document.querySelectorAll('.tab[data-tab]')) b.classList.toggle('on', b.dataset.tab === t);
-  $('dPlaces').hidden = t !== 'places'; $('dFriends').hidden = t !== 'friends'; $('dMe').hidden = t !== 'me'; $('dAdmin').hidden = t !== 'admin';
+  $('dPlaces').hidden = t !== 'places'; $('dFriends').hidden = t !== 'friends'; $('dMe').hidden = t !== 'me'; $('dAdmin').hidden = t !== 'admin'; $('dServer').hidden = t !== 'server';
   note('');
   if (t === 'friends') loadFriends();
   if (t === 'places') fetchLobby();
   if (t === 'admin') buildAdmin();
+  if (t === 'server') buildServer();
   if (t === 'me') { $('mePick').hidden = true; $('colorBtn').textContent = 'Change color'; buildMe(); }
 }
 for (const b of document.querySelectorAll('.tab[data-tab]')) b.onclick = () => showTab(b.dataset.tab);
@@ -1359,17 +1363,34 @@ function buildMe() {
   const box = $('meSettings'); box.innerHTML = '';
   $('meName').textContent = acct ? acct.name : '';
   box.append(slider('Music', 'music'), slider('Effects', 'sfx'), toggle('Chat bubbles', 'bubbles'), toggle('Name tags', 'tags'));
-  if (curRoom && curRoom.owner && net.open()) {
-    const code = field('New code', 'text', 20); code.value = curRoom.code || '';
-    const set = el('button', { className: 'sm', textContent: 'Change code' }), close = el('button', { className: 'sm', textContent: 'Close server' }), msg = el('div', { className: 'note' });
-    set.onclick = () => { net.onCodeSet = m => { net.onCodeSet = null; msg.className = 'note' + (m.ok ? ' ok' : ''); msg.textContent = m.ok ? 'Code changed.' : errText(m.err || 'code'); }; net.send({ t: 'setcode', code: code.value }); };
-    close.onclick = () => { if (close.dataset.sure) { net.send({ t: 'closeserver' }); } else { close.dataset.sure = 1; close.textContent = 'Really close it?'; } };
-    box.append(el('div', { className: 'lbl2', textContent: 'Your server: ' + curRoom.name }), el('div', { className: 'row' }, code, set), close, msg);
-  }
   const pw = el('button', { className: 'sm', textContent: 'Change passcode' }), out = el('button', { className: 'sm', textContent: 'Log out' });
   pw.onclick = passModal;
   out.onclick = async () => { await logout(); backToMenu(''); };
   box.append(el('div', { className: 'row' }, pw, out));
+}
+
+/* ---- server tab: only for the owner of a player-made server, and only for that server ---- */
+function buildServer() {
+  const box = $('dServer'); box.innerHTML = '';
+  if (!curRoom || !curRoom.owner || !net.open()) { box.append(el('div', { className: 'empty', textContent: 'Join your own server to manage it.' })); return; }
+  const code = field('New code', 'text', 20); code.value = curRoom.code || '';
+  const set = el('button', { className: 'sm', textContent: 'Change code' }), close = el('button', { className: 'sm', textContent: 'Close server' }), msg = el('div', { className: 'note' });
+  set.onclick = () => { net.onCodeSet = m => { net.onCodeSet = null; msg.className = 'note' + (m.ok ? ' ok' : ''); msg.textContent = m.ok ? 'Code changed.' : errText(m.err || 'code'); }; net.send({ t: 'setcode', code: code.value }); };
+  close.onclick = () => { if (close.dataset.sure) { net.send({ t: 'closeserver' }); } else { close.dataset.sure = 1; close.textContent = 'Really close it?'; } };
+  const nm = field('Player name', 'text', 14);
+  const act = cmd => () => { const name = nm.value.trim(); if (name.length < 3) { note('Type a player name first.'); return; } net.send({ t: 'own', cmd, name }); };
+  const kick = el('button', { className: 'sm', textContent: 'Kick' }), ban = el('button', { className: 'sm', textContent: 'Ban' }), unban = el('button', { className: 'sm', textContent: 'Unban' });
+  kick.onclick = act('kick'); ban.onclick = act('ban'); unban.onclick = act('unban');
+  const chips = (list) => { const d = el('div', { className: 'chips' }); for (const n of list) { const c = el('button', { className: 'sm', textContent: n }); c.onclick = () => { nm.value = n; }; d.append(c); } return d; };
+  const here = [...players.values()].map(p => p.name).filter(n => n && n !== me.name);
+  box.append(el('div', { className: 'lbl2', textContent: 'Your server: ' + curRoom.name }),
+    el('div', { className: 'meSub', textContent: 'Everything here only affects this server, not the whole game.' }),
+    el('div', { className: 'row' }, code, set), msg,
+    el('div', { className: 'lbl2', textContent: 'People here' }), here.length ? chips(here) : el('div', { className: 'empty', textContent: 'Nobody else is here.' }),
+    nm, el('div', { className: 'row' }, kick, ban, unban),
+    el('div', { className: 'meSub', textContent: 'Kick sends them to the door, and they can come back with the code. Ban keeps them out of this server until you unban them or it closes.' }));
+  if (curRoom.bans && curRoom.bans.length) box.append(el('div', { className: 'lbl2', textContent: 'Banned from this server' }), chips(curRoom.bans));
+  box.append(close);
 }
 
 /* ---- admin tab: ban / unban / kick ---- */
@@ -1540,7 +1561,7 @@ async function startSession() {
   await joinSel();
 }
 function backToMenu(msg, why) {
-  net.leave(); inGame = false; curRoom = null; mapLoading = false; hudEl.classList.add('hidden'); closeDrawer(); closeModal();
+  net.leave(); inGame = false; curRoom = null; $('serverTab').hidden = true; mapLoading = false; hudEl.classList.add('hidden'); closeDrawer(); closeModal();
   for (const k in keys) delete keys[k];
   fetchLobby();
   if (why === 'banned') { signOutLocal(); D.banned(); return; }
