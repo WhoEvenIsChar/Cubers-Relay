@@ -1410,16 +1410,9 @@ setInterval(() => { if (acct && inGame && !document.hidden && $('modal').classLi
 const door = { typer: 0, name: '' };
 const doorNoteEl = $('doorNote');
 function dnote(t, ok) { doorNoteEl.textContent = t || ''; doorNoteEl.className = 'note' + (ok ? ' ok' : ''); }
-function say(text) {
+function say(text) {                      // shown at once, no typing, no blips
   clearInterval(door.typer);
-  $('sayGhost').textContent = text; const out = $('sayText'); out.textContent = '';
-  let i = 0; const pitch = blipPitch(me.color);
-  door.typer = setInterval(() => {
-    i++; out.textContent = text.slice(0, i);
-    const ch = text[i - 1];
-    if (ch && ch !== ' ' && i % 2 === 0) { try { audio.blip(0.55, 0, pitch); } catch (e) {} }
-    if (i >= text.length) clearInterval(door.typer);
-  }, 26);
+  $('sayGhost').textContent = text; $('sayText').textContent = text;
 }
 const setAsk = (...kids) => $('ask').replaceChildren(...kids);
 const dbtn = (label, fn, main) => { const b = el('button', { className: 'sm' + (main ? ' main' : ''), textContent: label }); b.onclick = fn; return b; };
@@ -1517,7 +1510,7 @@ async function startSession() {
   setAsk(); dnote('');
   let waited = 0;
   while (!sel.room && waited < 120000) {            // the server may still be waking up
-    if (waited === 4000) say('Waking the server up... this can take a minute.');
+    if (waited === 4000) say('Waking the server up, one moment...');
     await sleep(250); waited += 250;
   }
   if (!sel.room) { D.resume('Could not reach the server.'); return; }
