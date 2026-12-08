@@ -170,8 +170,12 @@
   .dBody #friendsBox { flex:1; overflow-y:auto; }
   .meTop { display:flex; gap:10px; align-items:center; }
   #preview2 { height:92px; width:auto; aspect-ratio:240/280; flex:none; }
-  #mePick { flex:1; min-width:0; }
-  #mePick .swatches { grid-template-columns:repeat(6,26px); justify-content:space-between; gap:6px; }
+  .meWho { display:flex; flex-direction:column; gap:8px; align-items:flex-start; min-width:0; }
+  #meName { font-size:24px; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  #mePick { display:block; } #mePick[hidden] { display:none; }
+  #meSettings { display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--line); padding-top:10px; }
+  .rowS { display:flex; align-items:center; gap:10px; font-size:18px; } .rowS span { width:74px; flex:none; } .rowS input { flex:1; min-width:0; }
+  .meSub { font-size:14px; opacity:.5; text-align:center; line-height:1.4; }
   #topR { position:absolute; top:14px; right:14px; display:flex; gap:8px; }
   #topR > button { position:static !important; pointer-events:auto; }
   #frPill { font:inherit; font-size:17px; color:#fff; background:rgba(47,138,84,.7); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:999px; padding:7px 15px; cursor:pointer; }
@@ -215,7 +219,8 @@
     <div class="row"><input class="fld" id="frIn" maxlength="14" placeholder="Add a friend by name" autocomplete="off" spellcheck="false"><button class="sm" id="frAdd">Add</button></div>
   </div>
   <div class="dBody" id="dMe" hidden>
-    <div class="meTop"><canvas id="preview2" width="240" height="280"></canvas><div id="mePick"></div></div>
+    <div class="meTop"><canvas id="preview2" width="240" height="280"></canvas><div class="meWho"><div id="meName"></div><button class="sm" id="colorBtn">Change color</button></div></div>
+    <div id="mePick" hidden></div>
     <div id="meSettings"></div>
   </div>
   <div id="menuNote" class="note"></div>
@@ -1172,7 +1177,13 @@ function makePicker() {
   pickers.push({ sw, custom, hex }); markSwatch();
   return el('div', { className: 'pick' }, sw, el('div', { className: 'customRow' }, custom, hex));
 }
-function applyColor(c) { me.color = c; self.color = c; markSwatch(); tintLogo(); }
+let favT = 0;
+function setFavicon(n) {
+  let l = document.querySelector('link[rel=icon]'); if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.append(l); }
+  let u = ''; try { u = tintAsset('icon', me.color).toDataURL(); } catch (e) {}
+  if (u) { l.type = 'image/png'; l.href = u; } else if ((n || 0) < 20) { clearTimeout(favT); favT = setTimeout(() => setFavicon((n || 0) + 1), 500); }
+}
+function applyColor(c) { me.color = c; self.color = c; markSwatch(); tintLogo(); setFavicon(); }
 let colorTimer = 0, lookTimer = 0;
 function setColor(c) {
   applyColor(c); saveMe();
@@ -1256,7 +1267,7 @@ function fetchLobby() {
       if (m.t === 'maps') {
         ok = true; lobby = { maps: m.maps || [], servers: m.servers || [] };
         if (!sel.room || (sel.priv ? !lobby.servers.some(v => v.id === sel.room) : !lobby.maps.some(x => x.id === sel.room))) {
-          const keep = store.get('cubers_map', ''), mm = lobby.maps.find(x => x.id === keep) || lobby.maps[0];
+          const mm = lobby.maps.find(x => x.id === 'park') || lobby.maps[0];
           if (mm) sel = { room: mm.id, map: mm.id, code: '', priv: false, name: mm.title };
         }
         renderMaps(); renderServers();
@@ -1275,7 +1286,7 @@ function showTab(t) {
   note('');
   if (t === 'friends') loadFriends();
   if (t === 'places') fetchLobby();
-  if (t === 'me') buildMe();
+  if (t === 'me') { $('mePick').hidden = true; $('colorBtn').textContent = 'Change color'; buildMe(); }
 }
 for (const b of document.querySelectorAll('.tab[data-tab]')) b.onclick = () => showTab(b.dataset.tab);
 function openDrawer(t) {
@@ -1331,7 +1342,7 @@ function passModal() {
 function slider(label, key) {
   const r = el('input', { type: 'range', min: 0, max: 100, value: Math.round(settings[key] * 100) });
   r.oninput = () => { settings[key] = r.value / 100; saveSettings(); if (key === 'music') music.refreshMute(); if (key === 'sfx' && audio.bus) audio.bus.gain.value = 0.5 * settings.sfx; };
-  return el('div', null, el('div', { className: 'lbl2', textContent: label }), r);
+  return el('div', { className: 'rowS' }, el('span', { textContent: label }), r);
 }
 function toggle(label, key) {
   const b = el('button', { className: 'sm' }); const d = () => { b.textContent = settings[key] ? 'On' : 'Off'; b.classList.toggle('main', settings[key]); };
@@ -1342,8 +1353,8 @@ function toggle(label, key) {
 /* ---- the Me tab: look, settings, account, your server ---- */
 function buildMe() {
   const box = $('meSettings'); box.innerHTML = '';
-  box.append(el('div', { className: 'lbl2', textContent: acct ? 'Signed in as ' + acct.name : '' }));
-  box.append(slider('Music volume', 'music'), slider('Sound effects volume', 'sfx'), toggle('Chat bubbles', 'bubbles'), toggle('Name tags', 'tags'));
+  $('meName').textContent = acct ? acct.name : '';
+  box.append(slider('Music', 'music'), slider('Effects', 'sfx'), toggle('Chat bubbles', 'bubbles'), toggle('Name tags', 'tags'));
   if (curRoom && curRoom.owner && net.open()) {
     const code = field('New code', 'text', 20); code.value = curRoom.code || '';
     const set = el('button', { className: 'sm', textContent: 'Change code' }), close = el('button', { className: 'sm', textContent: 'Close server' }), msg = el('div', { className: 'note' });
@@ -1354,8 +1365,8 @@ function buildMe() {
   const pw = el('button', { className: 'sm', textContent: 'Change passcode' }), out = el('button', { className: 'sm', textContent: 'Log out' });
   pw.onclick = passModal;
   out.onclick = async () => { await logout(); backToMenu(''); };
-  box.append(el('div', { className: 'lbl2', textContent: 'Account' }), el('div', { className: 'row' }, pw, out));
-  if (isAdmin) box.append(el('div', { className: 'note', textContent: 'You are the admin. In chat: /ban Name -- reason, /unban Name, /kick Name' }));
+  box.append(el('div', { className: 'row' }, pw, out));
+  if (isAdmin) box.append(el('div', { className: 'meSub', textContent: 'Admin chat commands: /ban Name -- reason, /unban Name, /kick Name' }));
 }
 
 /* ---- servers ---- */
@@ -1541,6 +1552,7 @@ showMute();
 try { document.fonts.load('16px "Vividly"'); } catch (e) {}
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { audio.start(); music.start(); }, { once: true });
 $('mePick').append(makePicker());
+$('colorBtn').onclick = () => { const h = $('mePick').hidden; $('mePick').hidden = !h; $('colorBtn').textContent = h ? 'Done' : 'Change color'; };
 sheetImg.onload = () => {
   const c = document.createElement('canvas'); c.width = sheetImg.width; c.height = sheetImg.height;
   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(sheetImg, 0, 0);
