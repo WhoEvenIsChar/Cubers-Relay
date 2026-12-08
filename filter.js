@@ -12,28 +12,43 @@ const ALLOW = new Set(['scunthorpe','shiitake','shiitakes']);
 const PHRASES = [/kill\s*(your|ur|u)\s*self/, /kill\s*my\s*self/, /go\s*die/, /hang\s*your\s*self/];
 
 const HOMO = { '\u0430':'a','\u0435':'e','\u043e':'o','\u0441':'c','\u0440':'p','\u0445':'x','\u0443':'y','\u0456':'i', '\u0442':'t', '\u043a':'k', '\u043c':'m', '\u043d':'h', '\u0432':'b' };  // Cyrillic look-alikes
-const LEET = { '(':'c','<':'c', '0':'o','1':'i','3':'e','4':'a','5':'s','7':'t','8':'b','@':'a','$':'s','!':'i','|':'i','+':'t','€':'e','£':'l' };
+const LEET = { '(':'c','<':'c', '0':'o','1':'i','3':'e','4':'a','5':'s','7':'t','8':'b','@':'a','$':'s','!':'i','|':'i','+':'t','\u20ac':'e','\u00a3':'l' };
+// letters drawn with several symbols (longest first so /\/\ is an "m", not "a" + "v" + "a")
+const GLYPHS = [['|\\/|','m'],['/\\/\\','m'],['/v\\','m'],['|v|','m'],['\\/\\/','w'],['|\\|','n'],['(\\)','n'],['|<','k'],['|_|','u'],['|)','d'],['|3','b'],['|-|','h'],['()','o'],['\\/','v'],['/\\','a']];
 
 // "ffuucckk" style stretching still matches: each run of a letter becomes `x{n,}`
 const pat = w => w.replace(/(.)\1*/g, (m, c) => c + '{' + m.length + ',}');
 const strictRe = new RegExp(STRICT.map(pat).join('|'));
 const wordsRe = new RegExp('^(?:' + WORDS.map(pat).join('|') + ')$');
 
+const SYMS = /[@$!|+\u20ac\u00a3(<]/;
+function cleanTok(raw) {
+  return raw.replace(/[\u0400-\u04ff]/g, c => HOMO[c] || c).replace(/[^a-z0-9@$!|+\u20ac\u00a3(<]/g, '').replace(/[0-9@$!|+\u20ac\u00a3(<]/g, c => LEET[c] || '').replace(/[^a-z]/g, '');
+}
 function tokens(text) {
-  const norm = String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const out = [];
+  let norm = String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  for (const [g, l] of GLYPHS) norm = norm.split(g).join(l);
+  // pieces: [cleaned letters, isDigitsOnly, isLeety(has symbols/digits next to letters), isSingle]
+  const parts = [];
   for (const raw of norm.split(/\s+/)) {
-    const t = raw.replace(/[\u0400-\u04ff]/g, c => HOMO[c] || c).replace(/[^a-z0-9@$!|+€£(<]/g, '').replace(/[0-9@$!|+€£(<]/g, c => LEET[c] || '').replace(/[^a-z]/g, '');
-    if (t) out.push(t);
+    if (!raw) continue;
+    const digitsOnly = /^[0-9.,:\-]+$/.test(raw);          // 12345678, 3.14, 10:30 - plain numbers are never leet
+    const t = digitsOnly ? '' : cleanTok(raw);
+    const bare = raw.replace(/[^a-z0-9@$!|+\u20ac\u00a3(<]/g, '');
+    parts.push({ raw, t, digitsOnly, leety: !digitsOnly && /[0-9]|[@$!|+\u20ac\u00a3(<]/.test(bare), single: bare.length === 1 });
   }
-  // "f u c k" -> join runs of single-letter tokens
-  const merged = []; let run = '';
-  for (const t of out) {
-    if (t.length === 1) run += t;
-    else { if (run) { merged.push(run); run = ''; } merged.push(t); }
+  const out = [];
+  for (const p of parts) if (p.t) out.push(p.t);
+  // "f u c k", "5 3x", "s h 1 t": glue neighbours that are single characters or leet-looking, so spacing tricks do not hide a word
+  const merged = []; let run = '', hasText = false, runCount = 0;
+  const flush = () => { if (run && runCount > 1 && hasText) merged.push(run); run = ''; hasText = false; runCount = 0; };
+  for (const p of parts) {
+    if (p.digitsOnly && p.single) { run += LEET[p.raw] || ''; runCount++; }       // a lone "5" next to "3x" reads as "s"
+    else if (!p.digitsOnly && (p.single || p.leety)) { run += p.t; runCount++; hasText = true; }
+    else flush();
   }
-  if (run) merged.push(run);
-  return merged;
+  flush();
+  return out.concat(merged);
 }
 
 function badLanguage(text) {
@@ -48,12 +63,29 @@ function badLanguage(text) {
   return PHRASES.some(r => r.test(joined));
 }
 
+function boring(d) {            // 12345678, 98765432, 11111111, 1212121212: not a phone number
+  if (/^(\d)\1+$/.test(d)) return true;
+  let up = true, down = true;
+  for (let i = 1; i < d.length; i++) { const x = (+d[i] - +d[i - 1] + 10) % 10; if (x !== 1) up = false; if (x !== 9) down = false; }
+  if (up || down) return true;
+  return /^(\d\d?)\1+$/.test(d);
+}
+function looksLikePhone(s) {
+  for (const m of s.match(/\+?\d[\d\s.\-()_]{5,}\d/g) || []) {
+    const d = m.replace(/\D/g, '');
+    if (d.length < 7 || boring(d)) continue;
+    const formatted = /[\s.\-()_+]/.test(m);          // 555-1234, (555) 123 4567, +1 ...
+    if (d.length >= 10 || (formatted && d.length >= 7)) return true;
+  }
+  return false;
+}
+
 function personalInfo(text) {
   const s = String(text);
   if (/[a-z0-9._%+-]+\s*(@|\(at\)| at )\s*[a-z0-9-]+\s*(\.|\(dot\)| dot )\s*[a-z]{2,}/i.test(s)) return true;      // email
   if (/(https?:\/\/|www\.)/i.test(s)) return true;                                                                  // links
   if (/\b[a-z0-9-]{2,}\.(com|net|org|io|gg|co|me|xyz|tv|ly|app|dev|ru|cc|link)\b/i.test(s)) return true;             // bare domains
-  if (/(\d[\s.\-()_]*){7,}/.test(s)) return true;                                                                    // phone numbers
+  if (looksLikePhone(s)) return true;                                                                               // phone numbers (plain runs like 12345678 are fine)
   return false;
 }
 

@@ -51,6 +51,37 @@
   .mapBtn b { font-weight:400; font-size:20px; display:block; }
   .mapBtn small { opacity:.6; font-size:14px; }
   .mapBtn .cnt { font-size:14px; opacity:.75; white-space:nowrap; }
+  .tabrow { display:flex; gap:6px; align-items:center; }
+  .tab, .ghost, .sm { font:inherit; font-size:17px; font-weight:400; color:#fff; background:rgba(255,255,255,.08); border:1px solid transparent; border-radius:999px; padding:5px 12px; cursor:pointer; white-space:nowrap; }
+  .tab:hover, .ghost:hover, .sm:hover { background:rgba(255,255,255,.16); }
+  .tab.on { background:rgba(255,255,255,.2); border-color:rgba(255,255,255,.55); }
+  .sm.main { background:#fff; color:#2b2b33; }
+  .sm:disabled { opacity:.4; cursor:default; }
+  #gear { margin-left:auto; }
+  .body { height:clamp(112px,32vh,210px); display:flex; flex-direction:column; gap:6px; min-height:0; }
+  .body[hidden], [hidden] { display:none !important; }
+  .list { display:flex; flex-direction:column; gap:5px; overflow-y:auto; flex:1; min-height:0; padding-right:2px; }
+  .row { display:flex; gap:6px; align-items:center; }
+  .fld { flex:1; min-width:0; font:inherit; font-size:18px; padding:5px 10px; border-radius:10px; border:1px solid var(--line); background:rgba(255,255,255,.1); color:#fff; outline:none; user-select:text; -webkit-user-select:text; }
+  .fld:focus { border-color:rgba(255,255,255,.5); }
+  .fld::placeholder { color:rgba(255,255,255,.4); }
+  select.fld option { color:#222; }
+  .empty { opacity:.55; font-size:17px; text-align:center; padding:14px 6px; line-height:1.4; }
+  .note { font-size:15px; min-height:18px; text-align:center; color:#ffd27a; }
+  .note.ok { color:#9be9a8; }
+  .link { font:inherit; font-size:16px; background:none; border:none; color:#fff; opacity:.7; text-decoration:underline; cursor:pointer; padding:0; }
+  .link:hover { opacity:1; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#6c6c78; flex:none; }
+  .dot.on { background:#5fe38a; }
+  .mapBtn small.lock { color:#ffd27a; opacity:.85; }
+  #modal { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; background:rgba(10,10,16,.62); }
+  #modal.hidden { display:none; }
+  #mbox { width:min(92vw,400px); max-height:94vh; overflow-y:auto; gap:10px; background:rgba(30,30,40,.96); }
+  #mbox h2 { margin:0; font-size:24px; font-weight:400; text-align:center; }
+  #mbox .lbl2 { font-size:14px; letter-spacing:.12em; text-transform:uppercase; opacity:.6; margin-top:2px; }
+  #mbox input[type=range] { width:100%; accent-color:#fff; }
+  .tabrow .tab { padding:5px 10px; font-size:16px; }
+  .tog { display:flex; justify-content:space-between; align-items:center; font-size:19px; }
   #play { font-size:22px; font-weight:400; color:#2b2b33; background:#fff; border:none; border-radius:999px; padding:11px 38px; cursor:pointer; transition:transform .1s, box-shadow .1s; box-shadow:0 6px 20px rgba(0,0,0,.3); margin-top:2px; }
   #play:hover { transform:translateY(-1px); box-shadow:0 9px 24px rgba(0,0,0,.35); }
   #play:active { transform:translateY(1px); }
@@ -61,8 +92,16 @@
   #hud.hidden { display:none; }
   #status { position:absolute; top:14px; left:50%; transform:translateX(-50%); background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:999px; padding:6px 16px; font-size:17px; transition:opacity .6s; }
   #status.fade { opacity:0; }
-  #online { position:absolute; top:14px; left:14px; font-size:17px; background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:999px; padding:6px 12px; }
-  #online:empty { display:none; }
+  #online { position:absolute; top:14px; left:14px; pointer-events:auto; display:flex; flex-direction:column; gap:6px; align-items:flex-start; max-width:min(60vw,240px); }
+  #online.off { display:none; }
+  #olHead { font:inherit; font-size:17px; font-weight:400; color:#fff; background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:999px; padding:4px 14px 4px 8px; cursor:pointer; display:flex; align-items:center; gap:7px; }
+  #olHead:hover { background:rgba(60,60,76,.65); }
+  #olHead img, .olRow img { width:22px; height:22px; object-fit:contain; flex:none; }
+  #olList { display:none; background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:16px; padding:6px 10px; max-height:min(52vh,360px); overflow-y:auto; width:100%; }
+  #online.open #olList { display:block; }
+  .olRow { display:flex; align-items:center; gap:7px; font-size:17px; padding:2px 0; }
+  .olRow span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .olRow.me span { opacity:.65; }
   #menuBtn { position:absolute; top:14px; right:14px; pointer-events:auto; font-size:17px; font-weight:400; color:#fff; background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:999px; padding:7px 15px; cursor:pointer; }
   #muteBtn { position:absolute; top:14px; right:122px; pointer-events:auto; font-size:17px; font-weight:400; color:#fff; background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:999px; padding:7px 15px; cursor:pointer; }
   #menuBtn:hover, #muteBtn:hover, #chatBtn:hover { background:rgba(60,60,76,.65); }
@@ -111,24 +150,34 @@
     <div class="panel" id="pLook">
       <canvas id="preview" width="240" height="280"></canvas>
       <input id="nameIn" maxlength="14" placeholder="Your name" autocomplete="off" spellcheck="false">
+      <button id="acctBtn" class="link"></button>
       <div id="pick">
         <div id="swatches"></div>
         <div id="customRow"><input type="color" id="custom" value="#ff836e" title="Pick any color"><input id="hex" maxlength="7" placeholder="#ff836e" autocomplete="off" spellcheck="false" title="Type a color code"></div>
       </div>
     </div>
     <div class="panel" id="pGame">
-      <div class="lbl">Map</div>
-      <div id="maps"><div class="mapBtn"><span><b>Finding maps...</b></span></div></div>
-      <div id="gameSpacer"></div>
+      <div class="tabrow"><button class="tab on" data-tab="maps">Maps</button><button class="tab" data-tab="servers">Servers</button><button class="tab" data-tab="friends">Friends</button><button class="tab" id="gear">Settings</button></div>
+      <div class="body" id="tabMaps"><div class="list" id="maps"></div></div>
+      <div class="body" id="tabServers" hidden>
+        <div class="list" id="servers"></div>
+        <div class="row"><input class="fld" id="codeIn" maxlength="20" placeholder="Server code" autocomplete="off" spellcheck="false"><button class="sm" id="codeGo">Join</button><button class="sm" id="mkBtn">Make</button></div>
+      </div>
+      <div class="body" id="tabFriends" hidden>
+        <div class="list" id="friendsBox"></div>
+        <div class="row"><input class="fld" id="frIn" maxlength="14" placeholder="Add a friend by name" autocomplete="off" spellcheck="false"><button class="sm" id="frAdd">Add</button></div>
+      </div>
+      <div id="menuNote" class="note"></div>
       <button id="play">Hop in</button>
     </div>
   </div>
   <div id="hint">Walk with WASD or the arrow keys, or hold the mouse to walk toward it.<br>Press Enter to chat.</div>
 </div>
 
+<div id="modal" class="hidden"><div class="panel" id="mbox"></div></div>
 <div id="hud" class="hidden">
   <div id="status">Connecting...</div>
-  <div id="online"></div>
+  <div id="online" class="off"><button id="olHead" title="Who is here"><img id="olIcon" alt=""><span id="olCount"></span></button><div id="olList"></div></div>
   <button id="muteBtn" title="Sound on/off">Sound on</button>
   <button id="menuBtn">Customize</button>
   <div id="chatWrap">
@@ -188,7 +237,9 @@ const chatIn = $('chatIn'), chatRow = $('chatRow'), chatBtn = $('chatBtn'), logE
 
 // ---- Params -----------------------------------------------------------
 const qs = new URLSearchParams(location.search);
-const SERVER = qs.get('server') || SERVER_URL;
+// served by the relay itself (cubersgame.com or onrender.com)? talk to that same address; otherwise use the built-in one
+const OWN = /(^|\.)cubersgame\.com$|\.onrender\.com$/.test(location.hostname) ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : '';
+const SERVER = qs.get('server') || OWN || SERVER_URL;
 
 // ---- Local settings ---------------------------------------------------
 let me = { name: '', color: PALETTE[0] };
@@ -197,6 +248,11 @@ try {
   if (s && /^#[0-9a-f]{6}$/i.test(s.color)) { me.color = s.color; me.name = String(s.name || '').slice(0, 14); }
 } catch (e) {}
 if (!me.name) me.name = 'Cuber' + Math.floor(1000 + Math.random() * 9000);
+const store = { get(k, d) { try { const v = localStorage.getItem(k); if (v == null) return d; try { return JSON.parse(v); } catch (e) { return v; } } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let acct = store.get('cubers_acct', null);                 // { name, token } when signed in
+if (!acct || !acct.token || !acct.name) acct = null; else me.name = acct.name;
+const settings = Object.assign({ music: 1, sfx: 1, bubbles: true, tags: true }, store.get('cubers_settings', {}));
+const saveSettings = () => store.set('cubers_settings', settings);
 const saveMe = () => { try { localStorage.setItem('cubers_me', JSON.stringify(me)); } catch (e) {} };
 
 /* =====================================================================
@@ -387,7 +443,8 @@ let mouseDown = false, mouseX = 0, mouseY = 0;
 
 /* ---------- input ---------- */
 addEventListener('keydown', e => {
-  if (e.target === nameIn || e.target === customIn || e.target === hexIn) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target !== chatIn) return;
+  if (!titleEl.classList.contains('hidden') || !$('modal').classList.contains('hidden')) return;     // a menu is open
   if (chatOpen) {
     if (e.key === 'Escape') closeChat();
     return;
@@ -454,16 +511,16 @@ const net = {
     this.ws = ws;
     ws.onopen = () => {
       this.tries = 0; this.everConnected = true;
-      this.send({ t: 'join', map: map.id, name: me.name, color: me.color, h: hideMe ? 1 : 0, x: Math.round(self.x), y: Math.round(self.y) });
+      this.send({ t: 'join', room: joinT.room, map: joinT.map, code: joinT.code || undefined, token: acct ? acct.token : undefined, name: me.name, color: me.color, h: hideMe ? 1 : 0, x: Math.round(self.x), y: Math.round(self.y) });
     };
     ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (_) { return; } this.onMsg(m); };
     ws.onclose = () => {
-      players.clear(); $('online').textContent = '';
+      players.clear(); hideOnline();
       if (this.ws === ws) { this.ws = null; this.retry(); }
     };
     ws.onerror = () => {};
   },
-  leave() { clearTimeout(this.timer); const w = this.ws; this.ws = null; if (w) { w.onclose = null; try { w.close(); } catch (e) {} } players.clear(); $('online').textContent = ''; this.tries = 0; this.everConnected = false; },
+  leave() { clearTimeout(this.timer); const w = this.ws; this.ws = null; if (w) { w.onclose = null; try { w.close(); } catch (e) {} } players.clear(); hideOnline(); this.tries = 0; this.everConnected = false; },
   retry() {
     this.tries++;
     setStatus(this.everConnected ? 'Lost connection, rejoining...' : 'Still looking... feel free to wander meanwhile');
@@ -474,16 +531,22 @@ const net = {
       case 'welcome':
         self.id = m.id; players.clear();
         for (const p of m.players) { if (p.id !== self.id) addPlayer(p); else adoptLook(p); }
-        setStatus('You\'re in ' + (map.title || 'the hangout'), true);
+        curRoom = { id: m.room, official: !!m.official, name: m.serverName, creator: m.creator, owner: !!m.owner, code: m.code };
+        if (acct && !m.acct) { acct = null; store.set('cubers_acct', null); acctUI(); }      // the saved sign-in no longer works
+        setStatus('You\'re in ' + (curRoom.official ? (map.title || 'the hangout') : curRoom.name), true);
         updateOnline();
         addLog('', '', 'You joined. Say hi with Enter.', true);
         break;
-      case 'full': setStatus('The hangout is full right now. Try again in a bit.'); break;
+      case 'full': backToMenu('That server is full right now.'); break;
+      case 'badcode': backToMenu(m.slow ? 'Too many tries. Wait a minute.' : 'Wrong server code. Capital letters matter.'); break;
+      case 'nomap': backToMenu('That server is gone.'); break;
+      case 'closed': backToMenu(m.why === 'other' ? 'You signed in somewhere else.' : 'That server was closed.'); break;
+      case 'codeset': if (m.ok) { if (curRoom) curRoom.code = m.code; } if (net.onCodeSet) net.onCodeSet(m); break;
       case 'join': if (m.p.id !== self.id) { addPlayer(m.p); addLog('', '', m.p.name + ' joined', true); updateOnline(); } break;
       case 'leave': { const p = players.get(m.id); if (p) { addLog('', '', p.name + ' left', true); players.delete(m.id); updateOnline(); } break; }
       case 'blocked': addLog('', '', m.why === 'info' ? "That message wasn't sent. Please don't share links, emails or phone numbers." : "That message wasn't sent. Please keep chat friendly.", true); break;
       case 'hide': { const p = players.get(m.id); if (p) p.h = m.on | 0; break; }
-      case 'look': { if (m.id === self.id) { adoptLook(m); break; } const p = players.get(m.id); if (p) { p.name = m.name; p.color = m.color; } break; }
+      case 'look': { if (m.id === self.id) { adoptLook(m); updateOnline(); break; } const p = players.get(m.id); if (p) { p.name = m.name; p.color = m.color; updateOnline(); } break; }
       case 'snap':
         for (const a of m.p) {
           const p = players.get(a[0]); if (!p) continue;
@@ -513,7 +576,24 @@ function adoptLook(p) {
   if (p.name) self.name = p.name;                                                           // may carry a number: "Alice 2"
 }
 function addPlayer(p) { players.set(p.id, { id: p.id, name: p.name, color: p.color, x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f || 1, m: p.m || 0, bubble: '', bubbleT: 0, anim: Math.random(), h: p.h | 0, bt: [], bShown: 0, bTotal: 0 }); }
-function updateOnline() { $('online').textContent = (players.size + 1) + (players.size ? ' people here' : ' person here'); }
+let curRoom = null, joinT = { room: '', map: '', code: '' };
+const iconUrls = new Map();
+function iconUrl(color) { let u = iconUrls.get(color); if (!u) { try { u = tintAsset('icon', color).toDataURL(); } catch (e) { u = ''; } iconUrls.set(color, u); } return u; }
+function hideOnline() { $('online').classList.add('off'); $('online').classList.remove('open'); }
+function updateOnline() {
+  const box = $('online'); box.classList.remove('off');
+  const list = [self, ...players.values()];
+  $('olCount').textContent = list.length;
+  $('olIcon').src = iconUrl(self.color);
+  const l = $('olList'); l.innerHTML = '';
+  list.sort((a, b) => (a === self ? -1 : b === self ? 1 : a.name.localeCompare(b.name)));
+  for (const p of list) {
+    const r = document.createElement('div'); r.className = 'olRow' + (p === self ? ' me' : '');
+    const i = document.createElement('img'); i.src = iconUrl(p.color); const n = document.createElement('span'); n.textContent = p.name + (p === self ? ' (you)' : '');
+    r.append(i, n); l.appendChild(r);
+  }
+}
+$('olHead').onclick = () => { $('online').classList.toggle('open'); updateOnline(); };
 let statusTimer = 0;
 function setStatus(t, ok) {
   const s = $('status'); s.textContent = t; s.className = ok ? 'ok' : ''; clearTimeout(statusTimer);
@@ -540,7 +620,7 @@ const audio = {
   },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.08); },
   ambience() {
-    const c = this.ctx, bus = c.createGain(); bus.gain.value = 0.5; bus.connect(this.master);
+    const c = this.ctx, bus = this.bus = c.createGain(); bus.gain.value = 0.5 * settings.sfx; bus.connect(this.master);
     // soft room air: looping noise, low-passed, breathing slowly
     const air = c.createBufferSource(); air.buffer = this.noise; air.loop = true;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380; lp.Q.value = 0.4;
@@ -549,6 +629,7 @@ const audio = {
     lfo.connect(lg); lg.connect(ag.gain); air.connect(lp); lp.connect(ag); ag.connect(bus); air.start(); lfo.start();
   },
   blip(vol, pan, freq) {
+    vol *= settings.sfx;
     if (!this.started || this.muted || vol <= 0.01) return;
     const c = this.ctx, t0 = c.currentTime;
     const o = c.createOscillator(); o.type = 'square'; o.frequency.value = freq * (0.97 + Math.random() * 0.06);
@@ -559,6 +640,7 @@ const audio = {
     o.start(t0); o.stop(t0 + 0.07);
   },
   step(vol, pan) {
+    vol *= settings.sfx;
     if (!this.started || this.muted || vol <= 0.01) return;
     const c = this.ctx, t0 = c.currentTime;
     const out = c.createGain(); out.gain.value = vol; 
@@ -602,7 +684,7 @@ const music = {
     if (this.started) return; this.started = true;
     this.timer = setTimeout(() => this.play(), MUSIC_FIRST_DELAY);
   },
-  vol() { return audio.muted ? 0 : MUSIC_VOL * (this.gain || 1); },
+  vol() { return audio.muted ? 0 : MUSIC_VOL * (this.gain || 1) * settings.music; },
   setTracks(t) { clearTimeout(this.timer); if (this.el) { this.el.pause(); this.el = null; } TRACKS = t; this.idx = 0; if (this.started) this.timer = setTimeout(() => this.play(), MUSIC_FIRST_DELAY); },
   play() {
     if (!TRACKS.length) return;
@@ -704,7 +786,7 @@ const mmHide = $('mmHide');
 function showHide() { mmHide.textContent = hideMe ? 'Hidden' : 'On map'; mmHide.title = hideMe ? 'Others cannot see you on their minimap (click to show)' : 'Others can see you on their minimap (click to hide)'; mmHide.classList.toggle('hidden-me', hideMe); }
 mmHide.onclick = () => { hideMe = !hideMe; try { localStorage.setItem('cubers_hide', hideMe ? '1' : '0'); } catch (e) {} showHide(); net.send({ t: 'hide', on: hideMe ? 1 : 0 }); };
 showHide();
-addEventListener('keydown', e => { if (inGame && !chatOpen && e.target !== nameIn && e.key.toLowerCase() === 'm') $('mm').classList.toggle('off'); });
+addEventListener('keydown', e => { if (inGame && !chatOpen && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && titleEl.classList.contains('hidden') && e.key.toLowerCase() === 'm') $('mm').classList.toggle('off'); });
 
 /* =====================================================================
    Update + render
@@ -817,13 +899,15 @@ function drawLabelInner(g, p, sx, sy, isSelf, now) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const tw = g.measureText(p.name).width, ph = fs * 1.7, pw = tw + fs * 1.4;
   const ny = sy - CUBE_H * zoom - 10 * DPR - ph / 2;       // pill center
-  g.fillStyle = 'rgba(18,18,26,.55)';
-  g.beginPath(); g.roundRect(sx - pw / 2, ny - ph / 2, pw, ph, ph / 2); g.fill();
-  g.fillStyle = labelColor(p.color);
-  g.fillText(p.name, sx, ny + 0.5 * DPR);
+  if (settings.tags) {
+    g.fillStyle = 'rgba(18,18,26,.55)';
+    g.beginPath(); g.roundRect(sx - pw / 2, ny - ph / 2, pw, ph, ph / 2); g.fill();
+    g.fillStyle = labelColor(p.color);
+    g.fillText(p.name, sx, ny + 0.5 * DPR);
+  }
 
   const el = now - p.bubbleT;
-  if (p.bubble && el < p.bTotal + BUBBLE_HOLD && UI.bubble.complete && UI.tail.complete) {
+  if (settings.bubbles && p.bubble && el < p.bTotal + BUBBLE_HOLD && UI.bubble.complete && UI.tail.complete) {
     const bf = 29 * sc;
     g.font = bf + 'px "Vividly",system-ui,sans-serif';
     const lines = wrapText(g, p.bubble, 250 * sc);
@@ -997,7 +1081,7 @@ function tintLogo() {
   g.globalCompositeOperation = 'destination-in'; g.drawImage(logoOrig, 0, 0);
   logoEl.src = c.toDataURL();
 }
-function setColor(c) { me.color = c; markSwatch(); tintLogo(); }
+var setColor = function (c) { me.color = c; markSwatch(); tintLogo(); };
 customIn.addEventListener('input', () => setColor(customIn.value.toLowerCase()));
 function parseHex(t) {
   t = t.trim().replace(/^#/, '').toLowerCase();
@@ -1017,45 +1101,309 @@ function applyLook() {
   self.name = me.name; self.color = me.color; saveMe();
 }
 
+
+/* =====================================================================
+   Menu: maps, servers, friends, accounts, settings
+   ===================================================================== */
+const ERR = {
+  taken: 'That name is taken.', name: 'Names are 3-14 letters, numbers, spaces, - or _ (and kept friendly).', pass: 'The passcode needs 4 to 64 characters.',
+  bad: 'Wrong name or passcode.', locked: 'Too many tries. Wait 5 minutes.', slow: 'Slow down for a moment.', down: 'Cannot reach accounts right now. Try again soon.',
+  busy: 'Lots of sign-ups right now. Try again in a minute.', login: 'Please log in first.', code: 'The code needs 4 to 20 characters, no spaces.',
+  used: 'Another server already uses that code.', have: 'You already host a server.', full: 'There are too many servers right now.', map: 'Pick a map.', nouser: 'Nobody has that name.',
+  self: 'That is you.', already: 'You are already friends.', many: 'That is a lot of friends!'
+};
+const errText = e => ERR[e] || 'Something went wrong. Try again.';
+
+// one short connection per request (works wherever the game itself works)
+function rpc(msg, types, ms = 45000) {
+  types = [].concat(types);
+  return new Promise(resolve => {
+    let ws, done = false, t;
+    const fin = v => { if (done) return; done = true; clearTimeout(t); try { ws && ws.close(); } catch (e) {} resolve(v); };
+    t = setTimeout(() => fin(null), ms);
+    try { ws = new WebSocket(SERVER); } catch (e) { return fin(null); }
+    ws.onopen = () => ws.send(JSON.stringify(msg));
+    ws.onmessage = ev => { try { const m = JSON.parse(ev.data); if (types.includes(m.t)) fin(m); } catch (e) {} };
+    ws.onerror = () => {}; ws.onclose = () => fin(null);
+  });
+}
+
+let lobby = { maps: [], servers: [] };
+let sel = { room: '', map: '', code: '', priv: false, name: '' };     // what Hop in will join
+let tab = 'maps';
+const noteEl = $('menuNote');
+function note(t, ok) { noteEl.textContent = t || ''; noteEl.className = 'note' + (ok ? ' ok' : ''); }
+
+function row(cls, onclick) { const d = document.createElement('div'); d.className = cls; if (onclick) d.onclick = onclick; return d; }
 function renderMaps() {
   const box = $('maps'); box.innerHTML = '';
-  if (!mapList.length) { box.innerHTML = '<div class="mapBtn"><span><b>Finding maps...</b></span></div>'; return; }
-  for (const m of mapList) {
-    const d = document.createElement('div'); d.className = 'mapBtn' + (m.id === pickId ? ' sel' : '');
+  if (!lobby.maps.length) { box.innerHTML = '<div class="empty">Finding maps...</div>'; return; }
+  for (const m of lobby.maps) {
+    const d = row('mapBtn' + (!sel.priv && m.id === sel.room ? ' sel' : ''), () => { sel = { room: m.id, map: m.id, code: '', priv: false, name: m.title }; store.set('cubers_map', m.id); note(''); renderMaps(); renderServers(); });
     d.innerHTML = '<span><b></b><small></small></span><span class="cnt"></span>';
     d.querySelector('b').textContent = m.title;
     d.querySelector('small').textContent = m.creators.length ? 'by ' + m.creators.join(', ') : '';
-    d.querySelector('.cnt').textContent = m.players ? m.players + (m.players === 1 ? ' here' : ' here') : '';
-    d.onclick = () => { pickId = m.id; try { localStorage.setItem('cubers_map', pickId); } catch (e) {} renderMaps(); };
+    d.querySelector('.cnt').textContent = m.players ? m.players + ' here' : '';
     box.appendChild(d);
   }
 }
-let mapsTries = 0;
-function fetchMaps() {
+function renderServers() {
+  const box = $('servers'); box.innerHTML = '';
+  if (!lobby.servers.length) box.innerHTML = '<div class="empty">No player servers yet.<br>Log in and make the first one!</div>';
+  for (const v of lobby.servers) {
+    const d = row('mapBtn' + (sel.priv && sel.room === v.id ? ' sel' : ''), () => { sel = { room: v.id, map: v.map, code: '', priv: true, name: v.name }; $('codeIn').value = ''; $('codeIn').placeholder = 'Code for ' + v.name; note(''); renderMaps(); renderServers(); $('codeIn').focus(); });
+    d.innerHTML = '<span><b></b><small></small></span><span class="cnt"></span>';
+    d.querySelector('b').textContent = v.name;
+    d.querySelector('small').textContent = 'by ' + v.creator + ' - ' + v.mapTitle;
+    d.querySelector('.cnt').textContent = v.players + '/' + v.max;
+    box.appendChild(d);
+  }
+  if (!(sel.priv && lobby.servers.some(v => v.id === sel.room))) $('codeIn').placeholder = 'Server code';
+}
+let lobbyTries = 0, lobbyTimer = 0;
+function fetchLobby() {
+  clearTimeout(lobbyTimer);
   let ws; try { ws = new WebSocket(SERVER); } catch (e) { return; }
   let ok = false;
   ws.onopen = () => ws.send(JSON.stringify({ t: 'maps' }));
-  ws.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.t === 'maps') { ok = true; mapList = m.maps; if (!mapList.some(x => x.id === pickId)) pickId = mapList[0] ? mapList[0].id : ''; renderMaps(); if ($('play').textContent === 'Loading...') $('play').click(); } } catch (e) {} ws.close(); };
+  ws.onmessage = ev => {
+    try {
+      const m = JSON.parse(ev.data);
+      if (m.t === 'maps') {
+        ok = true; lobby = { maps: m.maps || [], servers: m.servers || [] };
+        if (sel.priv ? !lobby.servers.some(v => v.id === sel.room) : !lobby.maps.some(x => x.id === sel.room)) {
+          const keep = store.get('cubers_map', ''), mm = lobby.maps.find(x => x.id === keep) || lobby.maps[0];
+          if (mm) sel = { room: mm.id, map: mm.id, code: '', priv: false, name: mm.title };
+        }
+        renderMaps(); renderServers();
+        if ($('play').textContent === 'Loading...') $('play').click();
+      }
+    } catch (e) {}
+    ws.close();
+  };
   ws.onerror = () => {};
-  ws.onclose = () => { if (!ok) setTimeout(fetchMaps, Math.min(2000 + 1500 * mapsTries++, 8000)); };
+  ws.onclose = () => { if (ok) { lobbyTries = 0; lobbyTimer = setTimeout(() => { if (!titleEl.classList.contains('hidden')) fetchLobby(); }, 8000); } else lobbyTimer = setTimeout(fetchLobby, Math.min(2000 + 1500 * lobbyTries++, 8000)); };
 }
-try { pickId = localStorage.getItem('cubers_map') || ''; } catch (e) {}
 
+function showTab(t) {
+  tab = t;
+  for (const b of document.querySelectorAll('.tab[data-tab]')) b.classList.toggle('on', b.dataset.tab === t);
+  $('tabMaps').hidden = t !== 'maps'; $('tabServers').hidden = t !== 'servers'; $('tabFriends').hidden = t !== 'friends';
+  note('');
+  if (t === 'friends') loadFriends();
+  if (t === 'servers') fetchLobby();
+}
+for (const b of document.querySelectorAll('.tab[data-tab]')) b.onclick = () => showTab(b.dataset.tab);
+
+/* ---- who am I: guest or account ---- */
+function acctUI() {
+  nameIn.disabled = !!acct;
+  if (acct) { me.name = acct.name; nameIn.value = acct.name; }
+  $('acctBtn').textContent = acct ? 'Signed in as ' + acct.name : 'Log in or sign up';
+  if (tab === 'friends') loadFriends();
+}
+function setAcct(r) {
+  acct = { name: r.name, token: r.token }; store.set('cubers_acct', acct);
+  if (r.color && /^#[0-9a-f]{6}$/i.test(r.color)) setColor(r.color.toLowerCase());
+  acctUI(); saveMe();
+}
+function signOutLocal() {
+  acct = null; store.set('cubers_acct', null);
+  me.name = 'Cuber' + Math.floor(1000 + Math.random() * 9000); nameIn.value = me.name; saveMe(); acctUI();
+}
+async function logout() { const tk = acct && acct.token; signOutLocal(); if (tk) rpc({ t: 'auth', op: 'logout', token: tk }, 'auth', 8000); }
+let colorTimer = 0;
+const _setColor = setColor;
+setColor = function (c) { _setColor(c); if (acct) { clearTimeout(colorTimer); colorTimer = setTimeout(() => acct && rpc({ t: 'auth', op: 'color', token: acct.token, color: me.color }, 'auth', 20000), 1200); } };
+
+/* ---- little modal helper ---- */
+function openModal(build) {
+  const box = $('mbox'); box.innerHTML = ''; build(box); $('modal').classList.remove('hidden');
+  const f = box.querySelector('input,select'); if (f) setTimeout(() => f.focus(), 30);
+}
+function closeModal() { $('modal').classList.add('hidden'); $('mbox').innerHTML = ''; }
+$('modal').addEventListener('mousedown', e => { if (e.target === $('modal')) closeModal(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').classList.contains('hidden')) closeModal(); });
+function el(tag, props, ...kids) { const e = document.createElement(tag); Object.assign(e, props || {}); for (const k of kids) e.append(k); return e; }
+const field = (ph, type = 'text', max = 30) => { const i = el('input', { className: 'fld', placeholder: ph, type, maxLength: max, autocomplete: 'off', spellcheck: false }); i.addEventListener('keydown', e => e.stopPropagation()); i.addEventListener('keyup', e => e.stopPropagation()); return i; };
+
+function authModal(startSignup) {
+  openModal(box => {
+    let signup = !!startSignup;
+    const title = el('h2'), n = field('Name', 'text', 14), p = field('Passcode', 'password', 64), p2 = field('Passcode again', 'password', 64);
+    const msg = el('div', { className: 'note' }), warn = el('div', { className: 'note', textContent: 'There is no way to recover a passcode. If you forget it, the account is lost.' });
+    const go = el('button', { className: 'sm main' }), sw = el('button', { className: 'link' }), cancel = el('button', { className: 'link', textContent: 'Cancel' });
+    const draw = () => { title.textContent = signup ? 'Make an account' : 'Log in'; go.textContent = signup ? 'Sign up' : 'Log in'; sw.textContent = signup ? 'I already have an account' : 'I need an account'; p2.style.display = signup ? '' : 'none'; warn.style.display = signup ? '' : 'none'; msg.textContent = ''; };
+    sw.onclick = () => { signup = !signup; draw(); };
+    cancel.onclick = closeModal;
+    const submit = async () => {
+      if (signup && p.value !== p2.value) { msg.textContent = 'The passcodes do not match.'; return; }
+      go.disabled = true; msg.textContent = 'One moment...'; msg.className = 'note ok';
+      const r = await rpc(signup ? { t: 'auth', op: 'signup', name: n.value, pass: p.value, color: me.color } : { t: 'auth', op: 'login', name: n.value, pass: p.value }, 'auth');
+      go.disabled = false;
+      if (r && r.ok) { setAcct(r); closeModal(); note(signup ? 'Account made. Welcome, ' + r.name + '!' : 'Welcome back, ' + r.name + '!', true); }
+      else { msg.className = 'note'; msg.textContent = r ? errText(r.err) : 'Could not reach the server. Try again.'; }
+    };
+    go.onclick = submit;
+    for (const f of [n, p, p2]) f.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+    box.append(title, n, p, p2, warn, msg, el('div', { className: 'row', style: 'justify-content:center;gap:14px' }, go), el('div', { className: 'row', style: 'justify-content:space-between' }, sw, cancel));
+    draw();
+  });
+}
+$('acctBtn').onclick = () => { if (acct) settingsModal(); else authModal(false); };
+
+function slider(label, key) {
+  const r = el('input', { type: 'range', min: 0, max: 100, value: Math.round(settings[key] * 100) });
+  r.oninput = () => { settings[key] = r.value / 100; saveSettings(); if (key === 'music') music.refreshMute(); if (key === 'sfx' && audio.bus) audio.bus.gain.value = 0.5 * settings.sfx; };
+  return el('div', null, el('div', { className: 'lbl2', textContent: label }), r);
+}
+function toggle(label, key) {
+  const b = el('button', { className: 'sm' }); const d = () => { b.textContent = settings[key] ? 'On' : 'Off'; b.classList.toggle('main', settings[key]); };
+  b.onclick = () => { settings[key] = !settings[key]; saveSettings(); d(); }; d();
+  return el('div', { className: 'tog' }, el('span', { textContent: label }), b);
+}
+function settingsModal() {
+  openModal(box => {
+    box.append(el('h2', { textContent: 'Settings' }));
+    // account
+    box.append(el('div', { className: 'lbl2', textContent: 'Account' }));
+    if (acct) {
+      const out = el('button', { className: 'sm', textContent: 'Log out' }), pw = el('button', { className: 'sm', textContent: 'Change passcode' });
+      out.onclick = async () => { closeModal(); await logout(); note('Logged out.', true); };
+      pw.onclick = passModal;
+      box.append(el('div', { textContent: 'Signed in as ' + acct.name }), el('div', { className: 'row' }, pw, out));
+    } else {
+      const b = el('button', { className: 'sm main', textContent: 'Log in or sign up' }); b.onclick = () => authModal(false);
+      box.append(el('div', { className: 'empty', textContent: 'Playing as a guest.' }), el('div', { className: 'row', style: 'justify-content:center' }, b));
+    }
+    box.append(slider('Music volume', 'music'), slider('Sound effects volume', 'sfx'), toggle('Chat bubbles', 'bubbles'), toggle('Name tags', 'tags'));
+    // my server
+    if (curRoom && curRoom.owner && net.open()) {
+      const code = field('New code', 'text', 20); code.value = curRoom.code || '';
+      const set = el('button', { className: 'sm', textContent: 'Change code' }), close = el('button', { className: 'sm', textContent: 'Close server' }), msg = el('div', { className: 'note' });
+      set.onclick = () => { net.onCodeSet = m => { net.onCodeSet = null; msg.className = 'note' + (m.ok ? ' ok' : ''); msg.textContent = m.ok ? 'Code changed.' : errText(m.err || 'code'); }; net.send({ t: 'setcode', code: code.value }); };
+      close.onclick = () => { if (close.dataset.sure) { net.send({ t: 'closeserver' }); closeModal(); } else { close.dataset.sure = 1; close.textContent = 'Really close it?'; } };
+      box.append(el('div', { className: 'lbl2', textContent: 'Your server: ' + curRoom.name }), el('div', { className: 'row' }, code, set), close, msg);
+    }
+    const done = el('button', { className: 'sm main', textContent: 'Done' }); done.onclick = closeModal;
+    box.append(el('div', { className: 'row', style: 'justify-content:center' }, done));
+  });
+}
+$('gear').onclick = settingsModal;
+function passModal() {
+  openModal(box => {
+    const o = field('Current passcode', 'password', 64), n = field('New passcode', 'password', 64), n2 = field('New passcode again', 'password', 64), msg = el('div', { className: 'note' });
+    const go = el('button', { className: 'sm main', textContent: 'Change passcode' }), back = el('button', { className: 'link', textContent: 'Back' });
+    back.onclick = settingsModal;
+    go.onclick = async () => {
+      if (n.value !== n2.value) { msg.textContent = 'The new passcodes do not match.'; return; }
+      go.disabled = true; msg.className = 'note ok'; msg.textContent = 'One moment...';
+      const r = await rpc({ t: 'auth', op: 'passwd', token: acct.token, old: o.value, new: n.value }, 'auth');
+      go.disabled = false;
+      if (r && r.ok) { acct.token = r.token; store.set('cubers_acct', acct); closeModal(); note('Passcode changed.', true); }
+      else { msg.className = 'note'; msg.textContent = r ? errText(r.err) : 'Could not reach the server.'; }
+    };
+    box.append(el('h2', { textContent: 'Change passcode' }), o, n, n2, msg, el('div', { className: 'row', style: 'justify-content:center' }, go), el('div', { className: 'row', style: 'justify-content:center' }, back));
+  });
+}
+
+/* ---- servers ---- */
+$('codeGo').onclick = async () => {
+  const code = $('codeIn').value;
+  if (!code) { note('Type a server code first.'); return; }
+  if (sel.priv && lobby.servers.some(v => v.id === sel.room)) { sel.code = code; $('play').click(); return; }
+  note('Looking...', true);
+  const r = await rpc({ t: 'findcode', code }, ['found', 'badcode'], 30000);
+  if (r && r.t === 'found') { sel = { room: r.id, map: r.map, code, priv: true, name: r.name }; $('play').click(); }
+  else note(r && r.slow ? 'Too many tries. Wait a minute.' : 'No server uses that code. Capital letters matter.');
+};
+$('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('codeGo').click(); e.stopPropagation(); });
+$('codeIn').addEventListener('keyup', e => e.stopPropagation());
+$('mkBtn').onclick = () => {
+  if (!acct) { authModal(false); return; }
+  openModal(box => {
+    const nm = field('Server name', 'text', 24), mp = el('select', { className: 'fld' }), cd = field('Code (capitals matter)', 'text', 20), mx = el('select', { className: 'fld' }), msg = el('div', { className: 'note' });
+    for (const m of lobby.maps) mp.append(el('option', { value: m.id, textContent: m.title }));
+    for (const n of [5, 10, 20, 30, 40]) mx.append(el('option', { value: n, textContent: 'Up to ' + n + ' players', selected: n === 20 }));
+    const go = el('button', { className: 'sm main', textContent: 'Make server' }), cancel = el('button', { className: 'link', textContent: 'Cancel' }); cancel.onclick = closeModal;
+    go.onclick = async () => {
+      go.disabled = true; msg.className = 'note ok'; msg.textContent = 'One moment...';
+      const r = await rpc({ t: 'mkserver', token: acct.token, name: nm.value, map: mp.value, code: cd.value, max: +mx.value }, 'made');
+      go.disabled = false;
+      if (r && r.ok) { closeModal(); sel = { room: r.id, map: mp.value, code: cd.value, priv: true, name: nm.value }; $('play').click(); }
+      else if (r && r.err === 'have') { msg.className = 'note'; msg.textContent = 'You already host "' + r.name + '". Close it in Settings first.'; }
+      else { msg.className = 'note'; msg.textContent = r ? errText(r.err) : 'Could not reach the server.'; }
+    };
+    box.append(el('h2', { textContent: 'Make a server' }), nm, mp, cd, mx, el('div', { className: 'note', textContent: 'Anyone can see it in the list. Only people with the code can join. It closes after 15 minutes with nobody in it.' }), msg, el('div', { className: 'row', style: 'justify-content:center' }, go), el('div', { className: 'row', style: 'justify-content:center' }, cancel));
+  });
+};
+
+/* ---- friends ---- */
+let friendsData = null;
+function renderFriends() {
+  const box = $('friendsBox'); box.innerHTML = '';
+  if (!acct) { box.innerHTML = '<div class="empty">Log in to add friends and see where they are.</div>'; const b = el('button', { className: 'sm main', textContent: 'Log in or sign up' }); b.onclick = () => authModal(false); box.append(el('div', { className: 'row', style: 'justify-content:center' }, b)); return; }
+  if (!friendsData) { box.innerHTML = '<div class="empty">Loading...</div>'; return; }
+  for (const n of friendsData.incoming) {
+    const acc = el('button', { className: 'sm main', textContent: 'Accept' }), no = el('button', { className: 'sm', textContent: 'No' });
+    acc.onclick = () => friendOp('accept', n); no.onclick = () => friendOp('decline', n);
+    box.append(el('div', { className: 'mapBtn', style: 'cursor:default' }, el('span', { textContent: n + ' wants to be friends' }), el('span', { className: 'row' }, acc, no)));
+  }
+  for (const f of friendsData.friends) {
+    const x = el('button', { className: 'sm', textContent: 'x', title: 'Remove friend' }); x.onclick = () => friendOp('remove', f.name);
+    const info = el('span', { style: 'display:flex;align-items:center;gap:8px;min-width:0' }, el('span', { className: 'dot' + (f.online ? ' on' : '') }), el('span', null, el('b', { textContent: f.name, style: 'font-weight:400;font-size:19px;display:block' }), el('small', { textContent: f.online ? 'in ' + f.where + (f.official ? '' : ' (needs a code)') : 'offline', style: 'opacity:.6;font-size:14px' })));
+    const act = el('span', { className: 'row' });
+    if (f.online && f.official) { const j = el('button', { className: 'sm main', textContent: 'Join' }); j.onclick = () => { const m = lobby.maps.find(q => q.id === f.room); sel = { room: f.room, map: f.room, code: '', priv: false, name: m ? m.title : f.where }; $('play').click(); }; act.append(j); }
+    act.append(x);
+    box.append(el('div', { className: 'mapBtn', style: 'cursor:default' }, info, act));
+  }
+  for (const n of friendsData.outgoing) box.append(el('div', { className: 'mapBtn', style: 'cursor:default;opacity:.7' }, el('span', { textContent: 'Waiting for ' + n }), el('span')));
+  if (!box.children.length) box.innerHTML = '<div class="empty">No friends yet.<br>Add someone by their account name.</div>';
+}
+async function loadFriends(op, name) {
+  renderFriends();
+  if (!acct) return;
+  const r = await rpc({ t: 'friends', token: acct.token, op: op || 'list', name }, 'friends');
+  if (!r) { note('Could not reach the server.'); return; }
+  if (!r.ok) { if (r.err === 'login') { signOutLocal(); note('Please log in again.'); } else note(errText(r.err)); return; }
+  friendsData = r; renderFriends();
+  if (op === 'add') { const res = r.result; note(res === 'sent' ? 'Request sent.' : res === 'friends' ? 'You are friends now!' : errText(res), res === 'sent' || res === 'friends'); }
+}
+const friendOp = (op, name) => loadFriends(op, name);
+$('frAdd').onclick = () => { const n = $('frIn').value.trim(); if (!n) return; $('frIn').value = ''; loadFriends('add', n); };
+$('frIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('frAdd').click(); e.stopPropagation(); });
+$('frIn').addEventListener('keyup', e => e.stopPropagation());
+setInterval(() => { if (tab === 'friends' && acct && !titleEl.classList.contains('hidden') && $('modal').classList.contains('hidden')) loadFriends(); }, 12000);
+
+/* ---- joining ---- */
+function backToMenu(msg) {
+  net.leave(); inGame = false; curRoom = null; hudEl.classList.add('hidden');
+  $('play').textContent = 'Hop in'; titleEl.classList.remove('hidden'); mapLoading = false;
+  note(msg || ''); fetchLobby(); renderMaps(); renderServers();
+}
+function applyLook() {
+  if (!acct) me.name = nameIn.value.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14) || me.name;
+  nameIn.value = me.name;
+  self.name = me.name; self.color = me.color; saveMe();
+}
 $('play').onclick = async () => {
   applyLook(); audio.start(); music.start();
-  if (!pickId || mapLoading) { $('play').textContent = 'Loading...'; return; }
-  if (inGame && pickId === map.id) {
-    if (net.open()) net.send({ t: 'look', name: me.name, color: me.color });
+  if (!sel.room || mapLoading) { $('play').textContent = 'Loading...'; return; }
+  if (sel.priv && !sel.code) { showTab('servers'); note('Type this server\'s code first.'); $('codeIn').focus(); return; }
+  note('');
+  if (inGame && net.open() && curRoom && curRoom.id === sel.room) {
+    net.send({ t: 'look', name: me.name, color: me.color });
     titleEl.classList.add('hidden'); resize(); return;
   }
   mapLoading = true; $('play').textContent = 'Loading map...';
   try {
-    if (inGame) net.leave();
-    await loadMap(pickId);
+    if (inGame) { net.leave(); inGame = false; }
+    if (!mapReady || map.id !== sel.map) await loadMap(sel.map);
   } catch (e) {
     mapLoading = false; $('play').textContent = 'Could not load the map, tap to retry'; return;
   }
   mapLoading = false; mapReady = true;
+  joinT = { room: sel.room, map: sel.map, code: sel.code };
   const sp = findSpawn(); self.x = sp.x; self.y = sp.y;
   inGame = true; hudEl.classList.remove('hidden');
   net.connect();
@@ -1069,7 +1417,7 @@ muteBtn.onclick = () => { audio.start(); audio.setMuted(!audio.muted); music.ref
 showMute();
 $('menuBtn').onclick = () => {
   for (const k in keys) delete keys[k]; mouseDown = false; if (chatOpen) closeChat();
-  $('play').textContent = 'Back to the hangout'; titleEl.classList.remove('hidden');
+  $('play').textContent = 'Back to the hangout'; titleEl.classList.remove('hidden'); fetchLobby();
 };
 
 /* =====================================================================
@@ -1089,11 +1437,15 @@ sheetImg.onload = () => {
   ready();
 };
 sheetImg.src = ASSETS.sheet;
-fetchMaps(); renderMaps();
+fetchLobby(); renderMaps(); renderServers(); acctUI();
+if (acct) rpc({ t: 'auth', op: 'verify', token: acct.token }, 'auth', 60000).then(r => {      // is my saved sign-in still good?
+  if (r && !r.ok && r.err !== 'down' && r.err !== 'slow') { signOutLocal(); note('Please log in again.'); }
+  else if (r && r.ok && r.color) setColor(r.color);
+});
 resize(); requestAnimationFrame(frame); requestAnimationFrame(drawPreview); requestAnimationFrame(drawBg);
 
 // test hook (harmless in production)
-window.__cubers = { audio, music, self, players, net, get map() { return map; }, canStand, get inGame() { return inGame; } };
+window.__cubers = { audio, music, self, players, net, get acct() { return acct; }, settings, get sel() { return sel; }, get curRoom() { return curRoom; }, get lobby() { return lobby; }, get map() { return map; }, canStand, get inGame() { return inGame; } };
 </script>
 </body>
 </html>

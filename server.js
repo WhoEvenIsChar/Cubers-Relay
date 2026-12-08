@@ -1,12 +1,13 @@
-// Cubers relay server. Every map in /maps is its own room (like its own server): clients own
-// their position; the server just relays state inside the room, assigns ids, validates input
-// and rate-limits chat.
+// Cubers relay server. Every map in /maps is an official room (its own server), and signed-in players can
+// open their own servers on any map (listed publicly, joined with a code). Clients own their position; the
+// server relays state inside a room, assigns ids, validates input and rate-limits chat.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 const { checkChat, checkName } = require('./filter');
+const accounts = require('./accounts');
 
 const PORT = process.env.PORT || 8080;
 const MAX_PLAYERS = 60;
@@ -15,7 +16,6 @@ const CHAT_MAX = 80;
 const CHAT_MIN_GAP = 600;       // ms between chat messages
 
 let nextId = 1;
-const roomOfSocket = new WeakMap();
 
 // ---- Maps: every .cubersmap in /maps (a zip made by the Cubers Map Builder) is a room ----------
 function readZipEntry(buf, wanted) {
@@ -32,7 +32,9 @@ function readZipEntry(buf, wanted) {
   }
   return null;
 }
-const rooms = new Map();        // map id -> { id, title, creators, w, h, file, players:Map, dirty }
+const maps = new Map();         // map id -> { id, title, creators, w, h, file }
+const rooms = new Map();        // room id -> { id, mapId, w, h, players:Map, dirty, official, name, creator, code, max, emptySince }
+let nextRoom = 1;
 function loadMaps() {
   const dir = path.join(__dirname, 'maps');
   let names = []; try { names = fs.readdirSync(dir).filter(f => /\.cubersmap$/i.test(f)).sort(); } catch (e) {}
@@ -40,15 +42,31 @@ function loadMaps() {
     try {
       const file = fs.readFileSync(path.join(dir, f)), man = JSON.parse(readZipEntry(file, 'map.json').toString('utf8'));
       const id = f.replace(/\.cubersmap$/i, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
-      rooms.set(id, { id, title: String(man.title || man.name || id).slice(0, 60), creators: (man.creators || []).map(String).slice(0, 8), w: man.width | 0 || 5000, h: man.height | 0 || 5000, file, players: new Map(), dirty: false });
+      const mp = { id, title: String(man.title || man.name || id).slice(0, 60), creators: (man.creators || []).map(String).slice(0, 8), w: man.width | 0 || 5000, h: man.height | 0 || 5000, file };
+      maps.set(id, mp);
+      rooms.set(id, { id, mapId: id, w: mp.w, h: mp.h, players: new Map(), dirty: false, official: true, max: MAX_PLAYERS });   // the official public server for this map
       console.log('map loaded:', id, '-', man.title, '(' + Math.round(file.length / 1024) + ' KB)');
     } catch (e) { console.log('could not load map', f, e.message); }
   }
-  if (!rooms.size) console.log('WARNING: no maps found in /maps');
+  if (!maps.size) console.log('WARNING: no maps found in /maps');
 }
 loadMaps();
-const defaultRoom = () => rooms.values().next().value;
 const totalPlayers = () => { let n = 0; for (const r of rooms.values()) n += r.players.size; return n; };
+const privateRooms = () => [...rooms.values()].filter(r => !r.official);
+// what the title screen shows: official maps + every player-made server (never the codes)
+const lobby = () => ({
+  maps: [...maps.values()].map(m => ({ id: m.id, title: m.title, creators: m.creators, players: rooms.get(m.id).players.size })),
+  servers: privateRooms().map(r => ({ id: r.id, name: r.name, creator: r.creator, map: r.mapId, mapTitle: maps.get(r.mapId).title, players: r.players.size, max: r.max }))
+});
+
+// small per-IP rate limiter
+const hits = new Map();
+function hit(ip, key, limit, win) {
+  const k = ip + '|' + key, now = Date.now(), a = (hits.get(k) || []).filter(t => now - t < win);
+  if (a.length >= limit) { hits.set(k, a); return false; }
+  a.push(now); hits.set(k, a); return true;
+}
+setInterval(() => { const now = Date.now(); for (const [k, a] of hits) if (!a.length || now - a[a.length - 1] > 120000) hits.delete(k); }, 60000);
 
 // The game page itself (game.html) is served at /game so players always get the latest version.
 let gameRaw = null, gameGz = null;
@@ -66,7 +84,7 @@ function musicFile(name) {
 
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
-  if (url === '/game' && gameRaw) {
+  if ((url === '/game' || (url === '/' && /text\/html/.test(req.headers.accept || ''))) && gameRaw) {
     const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
     const h = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*', 'Vary': 'Accept-Encoding' };
     if (gz) h['Content-Encoding'] = 'gzip';
@@ -93,7 +111,7 @@ const server = http.createServer((req, res) => {
   }
   // Health check (Render pings this; also handy for waking the server up)
   res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-  res.end(JSON.stringify({ ok: true, game: 'cubers', players: totalPlayers(), maps: [...rooms.values()].map(r => ({ id: r.id, players: r.players.size })) }));
+  res.end(JSON.stringify({ ok: true, game: 'cubers', players: totalPlayers(), maps: [...rooms.values()].filter(r => r.official).map(r => ({ id: r.id, players: r.players.size })), servers: privateRooms().length }));
 });
 
 const wss = new WebSocketServer({ server, maxPayload: 1024 });
@@ -125,12 +143,45 @@ const cleanColor = (c) => (/^#[0-9a-fA-F]{6}$/.test(c) ? c.toLowerCase() : '#ff8
 const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const pub = (p) => ({ id: p.id, name: p.name, base: p.base, color: p.color, x: p.x, y: p.y, f: p.f, m: p.m, h: p.h });
 
-wss.on('connection', (ws) => {
+const str = (v, n = 80) => String(v == null ? '' : v).slice(0, n);
+const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+const guestName = () => 'Guest ' + Math.floor(100 + Math.random() * 900);
+const cleanCode = (c) => (/^\S{4,20}$/.test(String(c == null ? '' : c)) ? String(c) : null);   // case matters
+const cleanServerName = (n) => {
+  n = String(n == null ? '' : n).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  return n.length >= 3 && !checkChat(n) ? n : null;
+};
+
+// who is online (accounts only), for friends lists
+function presence() {
+  const on = new Map();
+  for (const r of rooms.values()) for (const p of r.players.values()) if (p.acct) on.set(p.acct, r);
+  return on;
+}
+async function friendList(token) {
+  const r = await accounts.friends(token);
+  if (!r || !r.ok) return { t: 'friends', ok: false, err: (r && r.err) || 'login' };
+  const on = presence();
+  const friends = (r.friends || []).map(name => {
+    const room = on.get(String(name).toLowerCase());
+    return room ? { name, online: true, room: room.id, where: room.official ? maps.get(room.mapId).title : room.name, official: room.official } : { name, online: false };
+  });
+  friends.sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
+  return { t: 'friends', ok: true, friends, incoming: r.incoming || [], outgoing: r.outgoing || [] };
+}
+
+function closeRoom(room, why) {
+  for (const p of room.players.values()) { send(p.ws, { t: 'closed', why }); try { p.ws.close(); } catch (e) {} }
+  rooms.delete(room.id);
+}
+
+wss.on('connection', (ws, req) => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  let me = null, room = null;
+  const ip = ipOf(req);
+  let me = null, room = null, joining = false;
 
-  ws.on('message', (raw) => {
+  ws.on('message', async (raw) => {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
@@ -145,30 +196,105 @@ wss.on('connection', (ws) => {
       if (buf) ws.send(buf, { binary: true }, () => ws.close()); else ws.close();
       return;
     }
-    if (m.t === 'maps') {          // the list shown on the title screen
-      send(ws, { t: 'maps', maps: [...rooms.values()].map(r => ({ id: r.id, title: r.title, creators: r.creators, players: r.players.size })) });
-      return;
-    }
+    if (m.t === 'maps') { send(ws, { t: 'maps', ...lobby() }); return; }       // the lists shown on the title screen
     if (m.t === 'getmap') {        // a whole .cubersmap file, sent over the socket
-      const r = rooms.get(String(m.id || ''));
-      if (r) ws.send(r.file, { binary: true }, () => ws.close()); else ws.close();
+      const mp = maps.get(String(m.id || ''));
+      if (mp) ws.send(mp.file, { binary: true }, () => ws.close()); else ws.close();
       return;
     }
 
-    if (m.t === 'join' && !me) {
-      room = rooms.get(String(m.map || '')) || defaultRoom();
-      if (!room) { ws.close(); return; }
-      if (room.players.size >= MAX_PLAYERS) { send(ws, { t: 'full' }); ws.close(); return; }
-      const base = cleanName(m.name);
-      me = {
-        id: nextId++, ws,
-        base, name: uniqueName(room, base, 0), color: cleanColor(m.color), h: m.h ? 1 : 0,
-        x: num(m.x, 0, room.w, room.w / 2), y: num(m.y, 0, room.h, room.h / 2),
-        f: 1, m: 0, lastChat: 0
-      };
-      room.players.set(me.id, me);
-      send(ws, { t: 'welcome', id: me.id, map: room.id, players: [...room.players.values()].map(pub) });
-      broadcast(room, { t: 'join', p: pub(me) }, ws);
+    // ---- accounts (username + passcode; the database checks them) ----
+    if (m.t === 'auth') {
+      const op = str(m.op, 12);
+      if (!hit(ip, 'auth', op === 'verify' || op === 'logout' ? 40 : 12, 60000)) return send(ws, { t: 'auth', op, ok: false, err: 'slow' });
+      let r;
+      if (op === 'signup') {
+        const n = str(m.name, 30).replace(/\s+/g, ' ').trim();
+        r = (!n || checkName(n)) ? { ok: false, err: 'name' } : await accounts.signup(n, str(m.pass, 64), cleanColor(m.color));
+      } else if (op === 'login') r = await accounts.login(str(m.name, 30), str(m.pass, 64));
+      else if (op === 'verify') r = await accounts.verify(str(m.token));
+      else if (op === 'logout') r = await accounts.logout(str(m.token));
+      else if (op === 'passwd') r = await accounts.changePass(str(m.token), str(m.old, 64), str(m.new, 64));
+      else if (op === 'color') r = await accounts.setColor(str(m.token), cleanColor(m.color));
+      else return;
+      const out = { t: 'auth', op, ok: !!(r && r.ok) };
+      if (r && r.err) out.err = r.err;
+      if (r && r.ok) { if (r.name) out.name = r.name; if (r.color) out.color = r.color; if (r.token) out.token = r.token; }
+      send(ws, out);
+      return;
+    }
+    if (m.t === 'friends') {
+      if (!hit(ip, 'friends', 40, 60000)) return send(ws, { t: 'friends', ok: false, err: 'slow' });
+      const token = str(m.token), op = str(m.op, 10), name = str(m.name, 30);
+      let r = { ok: true };
+      if (op === 'add') r = await accounts.friendRequest(token, name);
+      else if (op === 'accept') r = await accounts.friendRespond(token, name, true);
+      else if (op === 'decline') r = await accounts.friendRespond(token, name, false);
+      else if (op === 'remove') r = await accounts.friendRemove(token, name);
+      const list = await friendList(token);
+      if (op === 'add' && r) { list.result = r.ok ? (r.state || 'sent') : (r.err || 'no'); }
+      send(ws, list);
+      return;
+    }
+    // ---- player-made servers ----
+    if (m.t === 'findcode') {      // "I have a code": which server does it open?
+      if (!hit(ip, 'code', 10, 60000)) return send(ws, { t: 'badcode', slow: true });
+      const code = String(m.code == null ? '' : m.code).slice(0, 20);
+      const r = privateRooms().find(x => x.code === code);
+      return send(ws, r ? { t: 'found', id: r.id, map: r.mapId, name: r.name } : { t: 'badcode' });
+    }
+    if (m.t === 'mkserver') {
+      if (!hit(ip, 'mk', 6, 60000)) return send(ws, { t: 'made', ok: false, err: 'slow' });
+      const v = await accounts.verify(str(m.token));
+      if (!v || !v.ok) return send(ws, { t: 'made', ok: false, err: 'login' });
+      const name = cleanServerName(m.name), code = cleanCode(m.code), mp = maps.get(str(m.map, 40));
+      if (!name) return send(ws, { t: 'made', ok: false, err: 'name' });
+      if (!code) return send(ws, { t: 'made', ok: false, err: 'code' });
+      if (!mp) return send(ws, { t: 'made', ok: false, err: 'map' });
+      const mine = privateRooms().find(r => r.creator.toLowerCase() === v.name.toLowerCase());
+      if (mine) return send(ws, { t: 'made', ok: false, err: 'have', id: mine.id, name: mine.name });
+      if (privateRooms().length >= 80) return send(ws, { t: 'made', ok: false, err: 'full' });
+      if (privateRooms().some(r => r.code === code)) return send(ws, { t: 'made', ok: false, err: 'used' });   // every code opens exactly one server
+      const max = Math.max(2, Math.min(40, parseInt(m.max, 10) || 20));
+      const id = 'p' + (nextRoom++).toString(36);
+      rooms.set(id, { id, mapId: mp.id, w: mp.w, h: mp.h, players: new Map(), dirty: false, official: false, name, creator: v.name, code, max, emptySince: Date.now() });
+      send(ws, { t: 'made', ok: true, id });
+      return;
+    }
+
+    if (m.t === 'join' && !me && !joining) {
+      joining = true;
+      try {
+        const r = rooms.get(str(m.room || m.map, 40));
+        if (!r) { send(ws, { t: 'nomap' }); ws.close(); return; }
+        let acct = null;
+        if (m.token) { const v = await accounts.verify(str(m.token)); if (v && v.ok) acct = v; }
+        if (!r.official) {                                  // a player-made server: the code (case matters) lets you in; its creator walks right in
+          const creator = acct && acct.name.toLowerCase() === r.creator.toLowerCase();
+          if (!creator) {
+            if (!hit(ip, 'code', 10, 60000)) { send(ws, { t: 'badcode', slow: true }); ws.close(); return; }
+            if (String(m.code == null ? '' : m.code) !== r.code) { send(ws, { t: 'badcode' }); ws.close(); return; }
+          }
+        }
+        if (r.players.size >= r.max) { send(ws, { t: 'full' }); ws.close(); return; }
+        let base;
+        if (acct) base = acct.name;
+        else { base = cleanName(m.name); if (await accounts.nameTaken(base)) base = guestName(); }   // account names are reserved
+        if (ws.readyState !== 1) return;
+        const acctKey = acct ? acct.name.toLowerCase() : null;
+        if (acctKey) for (const o of rooms.values()) for (const p of o.players.values()) if (p.acct === acctKey) { send(p.ws, { t: 'closed', why: 'other' }); try { p.ws.close(); } catch (e) {} }   // one session per account
+        room = r; room.emptySince = 0;
+        me = {
+          id: nextId++, ws, acct: acctKey, locked: !!acct,
+          base, name: uniqueName(room, base, 0), color: cleanColor(m.color), h: m.h ? 1 : 0,
+          x: num(m.x, 0, room.w, room.w / 2), y: num(m.y, 0, room.h, room.h / 2),
+          f: 1, m: 0, lastChat: 0
+        };
+        room.players.set(me.id, me);
+        const owner = !room.official && acctKey && acctKey === room.creator.toLowerCase();
+        send(ws, { t: 'welcome', id: me.id, map: room.mapId, room: room.id, official: room.official, serverName: room.name || null, creator: room.creator || null, owner: !!owner, code: owner ? room.code : undefined, acct: acct ? acct.name : null, players: [...room.players.values()].map(pub) });
+        broadcast(room, { t: 'join', p: pub(me) }, ws);
+      } finally { joining = false; }
       return;
     }
     if (!me) return;
@@ -191,18 +317,32 @@ wss.on('connection', (ws) => {
       me.lastText = text; me.lastTextAt = now;
       broadcast(room, { t: 'chat', id: me.id, name: me.name, text });
     } else if (m.t === 'look') {
-      me.base = cleanName(m.name);
-      me.name = uniqueName(room, me.base, me.id);
+      if (!me.locked) {                                  // signed-in players keep their account name
+        let b = cleanName(m.name);
+        if (await accounts.nameTaken(b)) b = guestName();
+        me.base = b; me.name = uniqueName(room, me.base, me.id);
+      }
       me.color = cleanColor(m.color);
       broadcast(room, { t: 'look', id: me.id, name: me.name, base: me.base, color: me.color });
     } else if (m.t === 'hide') {      // hide/show my dot on everyone's minimap
       me.h = m.on ? 1 : 0;
       broadcast(room, { t: 'hide', id: me.id, on: me.h });
+    } else if (m.t === 'setcode' || m.t === 'closeserver') {   // only the creator of a player-made server
+      const owner = !room.official && me.acct && me.acct === room.creator.toLowerCase();
+      if (!owner) return;
+      if (m.t === 'closeserver') { closeRoom(room, 'creator'); return; }
+      const c = cleanCode(m.code);
+      if (!c) return send(ws, { t: 'codeset', ok: false, err: 'code' });
+      if (privateRooms().some(r => r !== room && r.code === c)) return send(ws, { t: 'codeset', ok: false, err: 'used' });
+      room.code = c; send(ws, { t: 'codeset', ok: true, code: c });
     }
   });
 
   ws.on('close', () => {
-    if (me && room.players.delete(me.id)) broadcast(room, { t: 'leave', id: me.id });
+    if (me && room.players.delete(me.id)) {
+      broadcast(room, { t: 'leave', id: me.id });
+      if (!room.players.size && !room.official) room.emptySince = Date.now();
+    }
   });
   ws.on('error', () => {});
 });
@@ -217,6 +357,12 @@ setInterval(() => {
     broadcast(room, { t: 'snap', p });
   }
 }, TICK_MS);
+
+// Player-made servers close after 15 minutes with nobody in them
+setInterval(() => {
+  const now = Date.now();
+  for (const r of [...rooms.values()]) if (!r.official && !r.players.size && r.emptySince && now - r.emptySince >= (+process.env.EMPTY_MS || 15 * 60000)) rooms.delete(r.id);
+}, Math.min(20000, (+process.env.EMPTY_MS || 900000) / 2));
 
 // Drop dead connections
 setInterval(() => {
