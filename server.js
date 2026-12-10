@@ -147,7 +147,12 @@ const given = new Set();            // accounts the admin handed a hat to (lasts
 let hatParty = false;               // admin switch: everyone wears a hat
 const hatOf = p => (p.hatOn !== false && (hatParty || HATS[p.acct] || given.has(p.acct))) ? (HATS[p.acct] || 'tophat') : '';
 const syncHat = (p, room) => { const h = hatOf(p); if (h !== (p.hat || '')) { p.hat = h; broadcast(room, { t: 'hat', id: p.id, hat: h }); } };
-const pub = (p) => ({ fx: p.fx && Object.keys(p.fx).length ? p.fx : undefined, id: p.id, name: p.name, base: p.base, color: p.color, x: p.x, y: p.y, f: p.f, m: p.m, h: p.h, s: p.s || 0, hat: p.hat || undefined });
+// pets (a little follower, like Among Us): same idea as hats
+const PETS = { tunafishee: 'mini' };
+const givenPets = new Set();
+const petOf = p => (p.petOn !== false && (PETS[p.acct] || givenPets.has(p.acct))) ? (PETS[p.acct] || 'mini') : '';
+const syncPet = (p, room) => { const v = petOf(p); if (v !== (p.pet || '')) { p.pet = v; broadcast(room, { t: 'pet', id: p.id, pet: v }); } };
+const pub = (p) => ({ pet: p.pet || undefined, fx: p.fx && Object.keys(p.fx).length ? p.fx : undefined, id: p.id, name: p.name, base: p.base, color: p.color, x: p.x, y: p.y, f: p.f, m: p.m, h: p.h, s: p.s || 0, hat: p.hat || undefined });
 
 const str = (v, n = 80) => String(v == null ? '' : v).slice(0, n);
 const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -314,13 +319,13 @@ wss.on('connection', (ws, req) => {
           id: nextId++, ws, acct: acctKey, locked: true, admin: !!acct.admin, token: str(m.token),
           base, name: base, color: cleanColor(m.color), h: m.h ? 1 : 0,
           x: num(m.x, 0, room.w, room.w / 2), y: num(m.y, 0, room.h, room.h / 2),
-          f: 1, m: 0, s: 0, hat: '', hatOn: !m.hatoff, lastChat: 0, lastMove: Date.now(), lx: 0, ly: 0, legacy: true, idleMs: SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN)
+          f: 1, m: 0, s: 0, hat: '', pet: '', hatOn: !m.hatoff, petOn: !m.petoff, lastChat: 0, lastMove: Date.now(), lx: 0, ly: 0, legacy: true, idleMs: SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN)
         };
         me.lx = me.x; me.ly = me.y;
-        me.hat = hatOf(me);
+        me.hat = hatOf(me); me.pet = petOf(me);
         room.players.set(me.id, me);
         const owner = !room.official && acctKey && acctKey === room.creator.toLowerCase();
-        send(ws, { t: 'welcome', id: me.id, map: room.mapId, room: room.id, official: room.official, serverName: room.name || null, creator: room.creator || null, owner: !!owner, code: owner ? room.code : undefined, bans: owner ? [...room.bans] : undefined, acct: acct.name, admin: !!acct.admin, party: hatParty, hatOn: me.hatOn, players: [...room.players.values()].map(pub) });
+        send(ws, { t: 'welcome', id: me.id, map: room.mapId, room: room.id, official: room.official, serverName: room.name || null, creator: room.creator || null, owner: !!owner, code: owner ? room.code : undefined, bans: owner ? [...room.bans] : undefined, acct: acct.name, admin: !!acct.admin, party: hatParty, hatOn: me.hatOn, petOn: me.petOn, players: [...room.players.values()].map(pub) });
         broadcast(room, { t: 'join', p: pub(me) }, ws);
       } finally { joining = false; }
       return;
@@ -368,6 +373,15 @@ wss.on('connection', (ws, req) => {
           broadcast(room, { t: 'fx', id: p.id, fx: p.fx });
         }
         return say('Done (' + how + ') on ' + (everyone ? 'everyone here' : targets[0].name) + '.');
+      }
+      if (/^(pet|givepet|takepet)$/.test(String(m.cmd))) {                          // pet tools (admin tab)
+        const say = s => send(ws, { t: 'sys', text: s, admin: true }), c = String(m.cmd), key = String(m.name || '').trim().toLowerCase().slice(0, 30);
+        if (c === 'pet') { me.petOn = !!m.on; syncPet(me, room); send(ws, { t: 'petstate', petOn: me.petOn }); return say(me.petOn ? 'Your pet is out.' : 'Your pet is resting.'); }
+        if (key.length < 3) return;
+        if (c === 'takepet' && PETS[key]) return say('That account always has a pet. Use the My pet switch for yours.');
+        if (c === 'givepet') givenPets.add(key); else givenPets.delete(key);
+        let here = false; for (const r of rooms.values()) for (const p of r.players.values()) if (p.acct === key) { here = true; syncPet(p, r); }
+        return say(c === 'givepet' ? 'Gave ' + key + ' a pet.' + (here ? '' : ' (They are not online. It stays until the server restarts.)') : 'Took the pet from ' + key + '.');
       }
       if (/^(hat|givehat|takehat|party)$/.test(String(m.cmd))) {                    // hat tools (admin tab)
         const say = s => send(ws, { t: 'sys', text: s, admin: true }), c = String(m.cmd), key = String(m.name || '').trim().toLowerCase().slice(0, 30);
