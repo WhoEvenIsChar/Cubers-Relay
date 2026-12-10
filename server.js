@@ -314,8 +314,9 @@ wss.on('connection', (ws, req) => {
           id: nextId++, ws, acct: acctKey, locked: true, admin: !!acct.admin, token: str(m.token),
           base, name: uniqueName(room, base, 0), color: cleanColor(m.color), h: m.h ? 1 : 0,
           x: num(m.x, 0, room.w, room.w / 2), y: num(m.y, 0, room.h, room.h / 2),
-          f: 1, m: 0, s: 0, hat: '', hatOn: !m.hatoff, lastChat: 0
+          f: 1, m: 0, s: 0, hat: '', hatOn: !m.hatoff, lastChat: 0, lastMove: Date.now(), lx: 0, ly: 0, legacy: true, idleMs: SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN)
         };
+        me.lx = me.x; me.ly = me.y;
         me.hat = hatOf(me);
         room.players.set(me.id, me);
         const owner = !room.official && acctKey && acctKey === room.creator.toLowerCase();
@@ -329,9 +330,12 @@ wss.on('connection', (ws, req) => {
     if (m.t === 'pos') {
       me.x = num(m.x, 0, room.w, me.x);
       me.y = num(m.y, 0, room.h, me.y);
+      const moved = Math.abs(me.x - me.lx) > 1 || Math.abs(me.y - me.ly) > 1 || !!m.m;
+      me.lx = me.x; me.ly = me.y;
       me.f = m.f === -1 ? -1 : 1;
       me.m = m.m ? 1 : 0;
-      me.s = m.s && !me.m ? 1 : 0;           // sitting (only when standing still)
+      if ('s' in m) { me.s = m.s && !me.m ? 1 : 0; me.legacy = false; me.lastMove = Date.now(); }   // current game: it decides when to sit itself
+      else { me.legacy = true; if (moved) { me.lastMove = Date.now(); me.s = 0; } }                 // older game (or a tab left open): the server notices standing still
       room.dirty = true;
     } else if (m.t === 'admin') {
       if (!me.admin) return;
@@ -436,6 +440,12 @@ wss.on('connection', (ws, req) => {
 });
 
 // Position snapshots
+const SIT_MIN = +process.env.SIT_MIN || 30000, SIT_MAX = +process.env.SIT_MAX || 45000;
+setInterval(() => {                     // players on an older game (or whose tab is asleep) sit down when they stand still long enough
+  const now = Date.now();
+  for (const room of rooms.values()) for (const p of room.players.values())
+    if (p.legacy && !p.s && !p.m && now - p.lastMove > p.idleMs) { p.s = 1; room.dirty = true; }
+}, 1000);
 setInterval(() => {
   for (const room of rooms.values()) {
     if (!room.dirty) continue;
