@@ -308,11 +308,11 @@ wss.on('connection', (ws, req) => {
         const base = acct.name;
         if (ws.readyState !== 1) return;
         const acctKey = acct.name.toLowerCase();
-        if (acctKey) for (const o of rooms.values()) for (const p of o.players.values()) if (p.acct === acctKey) { send(p.ws, { t: 'closed', why: 'other' }); try { p.ws.close(); } catch (e) {} }   // one session per account
+        if (acctKey) for (const o of rooms.values()) for (const p of o.players.values()) if (p.acct === acctKey) { send(p.ws, { t: 'closed', why: 'other' }); o.players.delete(p.id); broadcast(o, { t: 'leave', id: p.id }); try { p.ws.close(); } catch (e) {} }   // one session per account; the old one leaves the room right away
         room = r; room.emptySince = 0;
         me = {
           id: nextId++, ws, acct: acctKey, locked: true, admin: !!acct.admin, token: str(m.token),
-          base, name: uniqueName(room, base, 0), color: cleanColor(m.color), h: m.h ? 1 : 0,
+          base, name: base, color: cleanColor(m.color), h: m.h ? 1 : 0,
           x: num(m.x, 0, room.w, room.w / 2), y: num(m.y, 0, room.h, room.h / 2),
           f: 1, m: 0, s: 0, hat: '', hatOn: !m.hatoff, lastChat: 0, lastMove: Date.now(), lx: 0, ly: 0, legacy: true, idleMs: SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN)
         };
