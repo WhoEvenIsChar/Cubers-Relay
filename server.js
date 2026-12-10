@@ -337,7 +337,9 @@ wss.on('connection', (ws, req) => {
       const text = String(m.text == null ? '' : m.text).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, CHAT_MAX);
       if (!text) return;
       me.lastChat = now;
-      const why = checkChat(text);
+      me.recent = (me.recent || []).filter(r => now - r.at < 60000).slice(-5);
+      const why = checkChat(text, me.recent.map(r => r.text));
+      me.recent.push({ at: now, text });
       if (why) { send(ws, { t: 'blocked', why }); return; }
       if (text === me.lastText && now - me.lastTextAt < 6000) return;   // no copy-paste spam
       me.lastText = text; me.lastTextAt = now;

@@ -1,7 +1,14 @@
 const { checkChat, checkName } = require('./filter');
 const bad = ['fuck','F U C K','f.u.c.k','fuuuck','sh1t','$h!t','n1gga','b!tch','a s s','ass','kys','kill yourself','kill ur self','you are a bitch','FUCK you','fück','sex','s3x','dick','what the fuuuuck','asshole','bullshit','my email is bob@gmail.com','email me bob at gmail dot com','go to www.site.com','visit site.xyz','call 555 123 4567','5551234567','5 5 5 1 2 3 4 5 6 7','http://x.y','dih','DIHHH','d1h','d!h','you have a small dih','phuck','fvck','f*ck','sh*t','b*tch','a$$','@ss','f**k','fuсk','$3x','n!gg@','biтch','dlck'.replace('l','i'),'peen','sexy','pedo','cunt'];
 const good = ['hello','class','assassin','this hit','pass','Scunthorpe','grape','Essex','Dickens','button','cocktail','shiitake','assume','I love my class','wow so cool','10 people','lol 2025','score 100','hi everyone!','what is up','hell yeah','damn','gay pride','nice cube','my name is Tuna','see you at 5','room 12 at 3pm','thanks :)','mississippi','bass','glass','compass','massive','analysis','Hancock','therapist','cumulative','document','skill','title','subtitle','night','nigel','bigger','lol xd','i am 12','level 99999','ok','kysh','dish','dime','dig','dinner','digital','diner','coq au vin','phone','photo','have','very','love','pharmacy','pheasant'];
+bad.push('fu ck','sh it','f uck','fuc k','s h it','ni gga','bit ch','a ss hole','ass hole','f u c k you','\uff46\uff55\uff43\uff4b','f\u200buck','fu-ck','f . u . c k','sh1 t','fu ck ing','b i t c h','di ck','p0 rn','po rn','sh!t head','what the fu ck','you bi tch','lets have s ex','ba stard','cu nt','f u ck');
+good.push('pen is red','an Al came','is it','so me one','pass it on','the cat sat','as soon as','sh ow me','ta ke it','in it to win it','a s soon','let us go to the park','i do n t know','who is that','how are you','see you in a bit','hit me','this hit the spot','is hit by','he is hit','pen island','hi t','ok so','go go go','i win','a b c','1 2 3 4','x y z');
+// one piece per message
+const streams = [[['fu'],'ck'],[['f','u','c'],'k'],[['sh'],'it'],[['bit'],'ch'],[['ni'],'gga'],[['s'],'ex'],[['a','s'],'s']];
+const okStreams = [[['this'],'hit'],[['pen'],'is red'],[['hello'],'there'],[['i'],'win'],[['5'],'10'],[['go'],'go go'],[['fu'],'n'],[['sh'],'ow'],[['pass'],'it on']];
 let fail = 0;
+for (const [r, x] of streams) if (!checkChat(x, r)) { console.log('STREAM SHOULD BLOCK:', r.join(' | '), '+', x); fail++; }
+for (const [r, x] of okStreams) if (checkChat(x, r)) { console.log('STREAM SHOULD ALLOW:', r.join(' | '), '+', x); fail++; }
 for (const t of bad) if (!checkChat(t)) { console.log('SHOULD BLOCK:', t); fail++; }
 for (const t of good) if (checkChat(t)) { console.log('SHOULD ALLOW:', t, '->', checkChat(t)); fail++; }
 console.log(fail ? fail + ' failures' : 'all ' + (bad.length + good.length) + ' cases pass');
