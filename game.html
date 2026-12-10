@@ -587,7 +587,7 @@ const net = {
     this.ws = ws;
     ws.onopen = () => {
       this.tries = 0; this.everConnected = true;
-      this.send({ t: 'join', room: joinT.room, map: joinT.map, code: joinT.code || undefined, token: acct ? acct.token : undefined, name: me.name, color: me.color, h: hideMe ? 1 : 0, x: Math.round(self.x), y: Math.round(self.y) });
+      this.send({ t: 'join', room: joinT.room, map: joinT.map, code: joinT.code || undefined, token: acct ? acct.token : undefined, name: me.name, color: me.color, h: hideMe ? 1 : 0, hatoff: store.get('cubers_hatoff', false) ? 1 : 0, x: Math.round(self.x), y: Math.round(self.y) });
     };
     ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (_) { return; } this.onMsg(m); };
     ws.onclose = () => {
@@ -607,7 +607,7 @@ const net = {
       case 'welcome':
         self.id = m.id; players.clear();
         for (const p of m.players) { if (p.id !== self.id) addPlayer(p); else { adoptLook(p); self.hat = p.hat || ''; } }
-        wake();
+        wake(); hatState.party = !!m.party; hatState.on = m.hatOn !== false;
         curRoom = { id: m.room, official: !!m.official, name: m.serverName, creator: m.creator, owner: !!m.owner, code: m.code, bans: m.bans || [] };
         $('serverTab').hidden = !curRoom.owner;
         isAdmin = !!m.admin; $('adminTab').hidden = !isAdmin; renderMaps(); renderServers();
@@ -615,6 +615,8 @@ const net = {
         updateOnline();
         addLog('', '', 'You joined. Say hi with Enter.', true);
         break;
+      case 'hat': { const p = m.id === self.id ? self : players.get(m.id); if (p) p.hat = m.hat || ''; break; }
+      case 'hatstate': if ('party' in m) hatState.party = !!m.party; if ('hatOn' in m) hatState.on = !!m.hatOn; if (curTab === 'admin') buildAdmin(); break;
       case 'full': backToMenu('That server is full right now.'); break;
       case 'login': backToMenu('', 'login'); break;
       case 'sys': if (m.admin) note(m.text, true); else addLog('', '', m.text, true); break;
@@ -1420,6 +1422,7 @@ function buildServer() {
 }
 
 /* ---- admin tab: ban / unban / kick ---- */
+const hatState = { on: true, party: false };
 function buildAdmin() {
   const box = $('dAdmin'); box.innerHTML = '';
   if (!isAdmin) return;
@@ -1433,14 +1436,21 @@ function buildAdmin() {
   const confirmBan = name => { if (armed === name) { armed = ''; ban.textContent = 'Ban'; return true; } armed = name; ban.textContent = 'Really ban?'; return false; };
   const kick = el('button', { className: 'sm', textContent: 'Kick' }), ban = el('button', { className: 'sm', textContent: 'Ban' }), unban = el('button', { className: 'sm', textContent: 'Unban' });
   kick.onclick = act('kick'); ban.onclick = act('ban'); unban.onclick = act('unban');
+  const give = el('button', { className: 'sm', textContent: 'Give hat' }), take = el('button', { className: 'sm', textContent: 'Take hat' });
+  const hatAct = cmd => () => { const name = nm.value.trim(); if (name.length < 3) { note('Type a player name first.'); return; } net.send({ t: 'admin', cmd, name }); };
+  give.onclick = hatAct('givehat'); take.onclick = hatAct('takehat');
   nm.addEventListener('input', () => { armed = ''; ban.textContent = 'Ban'; });
+  const swt = (label, on, fn) => { const b = el('button', { className: 'sm' + (on ? ' main' : ''), textContent: on ? 'On' : 'Off' }); b.onclick = fn; return el('div', { className: 'tog' }, el('span', { textContent: label }), b); };
+  box.append(el('div', { className: 'lbl2', textContent: 'Hats' }),
+    swt('My hat', hatState.on, () => { hatState.on = !hatState.on; store.set('cubers_hatoff', !hatState.on); net.send({ t: 'admin', cmd: 'hat', on: hatState.on }); buildAdmin(); }),
+    swt('Hat party (everyone)', hatState.party, () => { hatState.party = !hatState.party; net.send({ t: 'admin', cmd: 'party', on: hatState.party }); buildAdmin(); }));
   box.append(el('div', { className: 'lbl2', textContent: 'In this room' }));
   const here = el('div', { className: 'chips' });
   const names = [...players.values()].map(p => p.name).filter(n => n && n !== me.name);
   if (!names.length) here.append(el('div', { className: 'empty', textContent: 'Nobody else is here.' }));
   for (const n of names) { const c = el('button', { className: 'sm', textContent: n }); c.onclick = () => { nm.value = n; nm.dispatchEvent(new Event('input')); }; here.append(c); }
-  box.append(here, el('div', { className: 'lbl2', textContent: 'Do something' }), nm, why, el('div', { className: 'row' }, kick, ban, unban),
-    el('div', { className: 'meSub', textContent: 'Kick sends them out, but they can come back. Ban locks the account until you unban it.' }));
+  box.append(here, el('div', { className: 'lbl2', textContent: 'Do something' }), nm, why, el('div', { className: 'row' }, kick, ban, unban), el('div', { className: 'row' }, give, take),
+    el('div', { className: 'meSub', textContent: 'Kick sends them out, but they can come back. Ban locks the account until you unban it. Given hats last until the server restarts.' }));
 }
 
 /* ---- servers ---- */

@@ -143,6 +143,10 @@ const cleanColor = (c) => (/^#[0-9a-fA-F]{6}$/.test(c) ? c.toLowerCase() : '#ff8
 const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 // accessories only for these accounts (lowercase account name -> hat). This is where you hand out hats.
 const HATS = { tunafishee: 'tophat' };
+const given = new Set();            // accounts the admin handed a hat to (lasts until the relay restarts)
+let hatParty = false;               // admin switch: everyone wears a hat
+const hatOf = p => (p.hatOn !== false && (hatParty || HATS[p.acct] || given.has(p.acct))) ? (HATS[p.acct] || 'tophat') : '';
+const syncHat = (p, room) => { const h = hatOf(p); if (h !== (p.hat || '')) { p.hat = h; broadcast(room, { t: 'hat', id: p.id, hat: h }); } };
 const pub = (p) => ({ id: p.id, name: p.name, base: p.base, color: p.color, x: p.x, y: p.y, f: p.f, m: p.m, h: p.h, s: p.s || 0, hat: p.hat || undefined });
 
 const str = (v, n = 80) => String(v == null ? '' : v).slice(0, n);
@@ -310,11 +314,12 @@ wss.on('connection', (ws, req) => {
           id: nextId++, ws, acct: acctKey, locked: true, admin: !!acct.admin, token: str(m.token),
           base, name: uniqueName(room, base, 0), color: cleanColor(m.color), h: m.h ? 1 : 0,
           x: num(m.x, 0, room.w, room.w / 2), y: num(m.y, 0, room.h, room.h / 2),
-          f: 1, m: 0, s: 0, hat: HATS[acctKey] || '', lastChat: 0
+          f: 1, m: 0, s: 0, hat: '', hatOn: !m.hatoff, lastChat: 0
         };
+        me.hat = hatOf(me);
         room.players.set(me.id, me);
         const owner = !room.official && acctKey && acctKey === room.creator.toLowerCase();
-        send(ws, { t: 'welcome', id: me.id, map: room.mapId, room: room.id, official: room.official, serverName: room.name || null, creator: room.creator || null, owner: !!owner, code: owner ? room.code : undefined, bans: owner ? [...room.bans] : undefined, acct: acct.name, admin: !!acct.admin, players: [...room.players.values()].map(pub) });
+        send(ws, { t: 'welcome', id: me.id, map: room.mapId, room: room.id, official: room.official, serverName: room.name || null, creator: room.creator || null, owner: !!owner, code: owner ? room.code : undefined, bans: owner ? [...room.bans] : undefined, acct: acct.name, admin: !!acct.admin, party: hatParty, hatOn: me.hatOn, players: [...room.players.values()].map(pub) });
         broadcast(room, { t: 'join', p: pub(me) }, ws);
       } finally { joining = false; }
       return;
@@ -330,6 +335,21 @@ wss.on('connection', (ws, req) => {
       room.dirty = true;
     } else if (m.t === 'admin') {
       if (!me.admin) return;
+      if (/^(hat|givehat|takehat|party)$/.test(String(m.cmd))) {                    // hat tools (admin tab)
+        const say = s => send(ws, { t: 'sys', text: s, admin: true }), c = String(m.cmd), key = String(m.name || '').trim().toLowerCase().slice(0, 30);
+        if (c === 'hat') { me.hatOn = !!m.on; syncHat(me, room); send(ws, { t: 'hatstate', hatOn: me.hatOn, party: hatParty }); return say(me.hatOn ? 'Your hat is on.' : 'Your hat is off.'); }
+        if (c === 'party') {
+          hatParty = !!m.on;
+          for (const r of rooms.values()) for (const p of r.players.values()) syncHat(p, r);
+          for (const r of rooms.values()) broadcast(r, { t: 'hatstate', party: hatParty });
+          return say(hatParty ? 'Hat party! Everybody has a hat.' : 'Hat party is over.');
+        }
+        if (key.length < 3) return;
+        if (c === 'takehat' && HATS[key]) return say('That account always has a hat. Use the My hat switch for yours.');
+        if (c === 'givehat') given.add(key); else given.delete(key);
+        let here = false; for (const r of rooms.values()) for (const p of r.players.values()) if (p.acct === key) { here = true; syncHat(p, r); }
+        return say(c === 'givehat' ? 'Gave ' + key + ' a hat.' + (here ? '' : ' (They are not online. It stays until the server restarts.)') : 'Took the hat from ' + key + '.');
+      }
       const cmd = String(m.cmd), name = String(m.name || '').slice(0, 30), why = String(m.reason || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80);
       if (!/^(ban|unban|kick)$/.test(cmd)) return;
       await adminCmd(me, '/' + cmd + ' ' + name + (why ? ' -- ' + why : ''));
