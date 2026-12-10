@@ -344,9 +344,10 @@ wss.on('connection', (ws, req) => {
         }
         const everyone = who === 'everyone' || who === 'all';
         const hits = everyone ? [...room.players.values()].filter(p => p !== me) : [...room.players.values()].filter(p => p !== me && (p.acct === who || p.name.toLowerCase() === who));
-        const self = (c === 'fx' && (who === 'me' || who === me.acct || who === me.name.toLowerCase())) ? [me] : [];
-        const targets = self.length ? self : hits;
-        if (!targets.length) return say(who ? 'Nobody named ' + who + ' is in this room.' : 'Type a player name first, or everyone.');
+        const itsMe = who === 'me' || who === me.acct || who === me.name.toLowerCase();
+        if (itsMe && c === 'tp') return say(m.how === 'goto' ? 'You are already with yourself!' : 'That is you! Pick someone else.');
+        const targets = itsMe ? [me] : hits;
+        if (!targets.length) return say(who ? 'Nobody named ' + String(m.name).trim() + ' is in this room.' : 'Type a player name first, or everyone.');
         if (c === 'tp') {                                    // bring = them to you, goto = you to them
           if (m.how === 'goto') { const t0 = targets[0]; me.x = t0.x + 70; me.y = t0.y; room.dirty = true; send(ws, { t: 'tp', x: me.x, y: me.y }); return say('Went to ' + t0.name + '.'); }
           for (const p of targets) { p.x = me.x + (everyone ? (Math.random() - .5) * 400 : 70); p.y = me.y + (everyone ? (Math.random() - .5) * 200 : 0); room.dirty = true; send(p.ws, { t: 'tp', x: p.x, y: p.y }); }
