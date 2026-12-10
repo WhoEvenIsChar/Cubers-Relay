@@ -519,6 +519,13 @@ let mouseDown = false, mouseX = 0, mouseY = 0;
 let frozenUntil = 0;
 let lastAct = performance.now(), idleLimit = SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN);
 function wake() { lastAct = performance.now(); idleLimit = SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN); self.sit = 0; }
+// A hidden tab stops running the game loop, so a player who tabbed away would never sit. This keeps checking once a second anyway.
+setInterval(() => {
+  if (!document.hidden || !inGame || self.id == null) return;
+  const now = performance.now();
+  if (!self.sit && !self.m && now - lastAct > idleLimit) { self.sit = 1; self.sitT = 0; }
+  net.tick(now);
+}, 1000);
 for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel']) addEventListener(ev, wake, { passive: true, capture: true });
 addEventListener('keydown', e => {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target !== chatIn) return;
