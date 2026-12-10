@@ -104,6 +104,12 @@ function personalInfo(text) {
   if (/[a-z0-9._%+-]+\s*(@|\(at\)| at )\s*[a-z0-9-]+\s*(\.|\(dot\)| dot )\s*[a-z]{2,}/i.test(s)) return true;      // email
   if (/(https?:\/\/|www\.)/i.test(s)) return true;                                                                  // links
   if (/\b[a-z0-9-]{2,}\.(com|net|org|io|gg|co|me|xyz|tv|ly|app|dev|ru|cc|link)\b/i.test(s)) return true;             // bare domains
+  // "mysite dot com", "mysite (dot) com", "mysite d0t c0m", "mysite . com", "mysite.c o m", "site,com", "bob at gmail"
+  const sp = s.toLowerCase().replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g, '').replace(/[\[\]()]/g, ' ').replace(/\bd[o0]t\b/g, '.').replace(/\bc[o0]m\b/g, 'com').replace(/\bd\s*o\s*t\b/g, '.');
+  if (/(^|[^a-z])dot\s*(com|net|org|gg|io|xyz|ly|tv|me|co|cc|app|dev|link)\b/.test(s.toLowerCase().replace(/[\[\]()]/g, ' '))) return true;
+  if (/\.\s*(com|net|org|gg|xyz|io)\b/.test(sp) || /\.\s*c\s*o\s*m\b/.test(sp) || /\.\s*n\s*e\s*t\b/.test(sp)) return true;
+  if (/[a-z0-9]\s*,\s*(com|net|org|gg|xyz)\b/.test(sp)) return true;
+  if (/(^|[^a-z])(at|@)\s*(gmail|yahoo|outlook|hotmail|icloud|aol|proton|protonmail|msn)\b/.test(sp)) return true;
   if (looksLikePhone(s)) return true;                                                                               // phone numbers (plain runs like 12345678 are fine)
   return false;
 }

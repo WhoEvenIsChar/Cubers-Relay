@@ -6,6 +6,8 @@ good.push('pen is red','an Al came','is it','so me one','pass it on','the cat sa
 // one piece per message
 const streams = [[['fu'],'ck'],[['f','u','c'],'k'],[['sh'],'it'],[['bit'],'ch'],[['ni'],'gga'],[['s'],'ex'],[['a','s'],'s']];
 const okStreams = [[['this'],'hit'],[['pen'],'is red'],[['hello'],'there'],[['i'],'win'],[['5'],'10'],[['go'],'go go'],[['fu'],'n'],[['sh'],'ow'],[['pass'],'it on']];
+bad.push('join discord dot gg slash abc','go to mysite dot com','mysite d0t com','mysite . com','mysite,com','mysite (dot) com','mysite [dot] com','mysite dot c0m','mysite.c o m','youtube dot com','mysite dot net','dot com','see you in the .com','bob at gmail','bob @ yahoo','mysite d o t com');
+good.push('ok dot','a dot is a dot','dot the i','polka dot dress','i dot my i','the com is ok','at home','at the park','bob at school','meet at 5','company','welcome','community','dot to dot','net worth','org chart','i am at oregon','yes, commander','ok, come here');
 let fail = 0;
 for (const [r, x] of streams) if (!checkChat(x, r)) { console.log('STREAM SHOULD BLOCK:', r.join(' | '), '+', x); fail++; }
 for (const [r, x] of okStreams) if (checkChat(x, r)) { console.log('STREAM SHOULD ALLOW:', r.join(' | '), '+', x); fail++; }
