@@ -4,10 +4,12 @@ const good = ['hello','class','assassin','this hit','pass','Scunthorpe','grape',
 bad.push('fu ck','sh it','f uck','fuc k','s h it','ni gga','bit ch','a ss hole','ass hole','f u c k you','\uff46\uff55\uff43\uff4b','f\u200buck','fu-ck','f . u . c k','sh1 t','fu ck ing','b i t c h','di ck','p0 rn','po rn','sh!t head','what the fu ck','you bi tch','lets have s ex','ba stard','cu nt','f u ck');
 good.push('pen is red','an Al came','is it','so me one','pass it on','the cat sat','as soon as','sh ow me','ta ke it','in it to win it','a s soon','let us go to the park','i do n t know','who is that','how are you','see you in a bit','hit me','this hit the spot','is hit by','he is hit','pen island','hi t','ok so','go go go','i win','a b c','1 2 3 4','x y z');
 // one piece per message
-const streams = [[['fu'],'ck'],[['f','u','c'],'k'],[['sh'],'it'],[['bit'],'ch'],[['ni'],'gga'],[['s'],'ex'],[['a','s'],'s']];
+const streams = [[['dis'],'cord'],[['disk'],'chord'],[['fu'],'ck'],[['f','u','c'],'k'],[['sh'],'it'],[['bit'],'ch'],[['ni'],'gga'],[['s'],'ex'],[['a','s'],'s']];
 const okStreams = [[['this'],'hit'],[['pen'],'is red'],[['hello'],'there'],[['i'],'win'],[['5'],'10'],[['go'],'go go'],[['fu'],'n'],[['sh'],'ow'],[['pass'],'it on']];
 bad.push('join discord dot gg slash abc','go to mysite dot com','mysite d0t com','mysite . com','mysite,com','mysite (dot) com','mysite [dot] com','mysite dot c0m','mysite.c o m','youtube dot com','mysite dot net','dot com','see you in the .com','bob at gmail','bob @ yahoo','mysite d o t com');
 good.push('ok dot','a dot is a dot','dot the i','polka dot dress','i dot my i','the com is ok','at home','at the park','bob at school','meet at 5','company','welcome','community','dot to dot','net worth','org chart','i am at oregon','yes, commander','ok, come here');
+bad.push('discord','disc cord','disk chord','dizcord','d1scord','dis cord','DISCORD','add me on discord','my snapchat is bob','snap chat','insta','my insta is bob','tik tok','tiktok','whats app','telegram','add me on snap','my snap is bob','kik me','instagram','di$cord','d i s c o r d','diskord','dyscord');
+good.push('this cord is long','disco','disc golf','i play disk golf','snap!','a snap','instant','instead','instruction','kick','kickoff','the clock','tell me','gram','my cord','chord','discuss','dis is cool','record','record player','snapshot','facebook'.slice(0,0)+'face','what is up');
 let fail = 0;
 for (const [r, x] of streams) if (!checkChat(x, r)) { console.log('STREAM SHOULD BLOCK:', r.join(' | '), '+', x); fail++; }
 for (const [r, x] of okStreams) if (checkChat(x, r)) { console.log('STREAM SHOULD ALLOW:', r.join(' | '), '+', x); fail++; }

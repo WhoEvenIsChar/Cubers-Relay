@@ -114,14 +114,34 @@ function personalInfo(text) {
   return false;
 }
 
+// Other apps people use to swap contact info. Matched by SOUND, so "disc cord", "disk chord", "dizcord", "d1scord" all hit "discord".
+const APPS = ['discord', 'snapchat', 'instagram', 'tiktok', 'whatsapp', 'telegram', 'skype', 'facebook'];
+const APP_WORDS = ['insta', 'kik', 'kikme', 'wickr', 'imessage'];
+const LEETMAP = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '!': 'i', '|': 'i' };
+function sound(text) {
+  let t = String(text).normalize('NFKD').replace(/[\u0300-\u036f\u00ad\u200b-\u200f\u2060\ufeff]/g, '').toLowerCase()
+    .replace(/[\u0400-\u04ff\u0192\u0131\u00f8\u0142\u0111]/g, c => HOMO[c] || c).replace(/[0-9@$!|]/g, c => LEETMAP[c] || '');
+  return t.replace(/[^a-z]/g, '').replace(/ph/g, 'f').replace(/ch/g, 'k').replace(/[ck]/g, 'k').replace(/z/g, 's').replace(/y/g, 'i').replace(/(.)\1+/g, '$1');
+}
+const APP_SOUNDS = APPS.map(sound).concat(['diskrd']);
+function mentionsApp(text) {
+  const snd = sound(text);
+  if (APP_SOUNDS.some(a => snd.includes(a))) return true;
+  const words = String(text).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (words.some(w => APP_WORDS.includes(w))) return true;
+  return /(add|my|on|me)\s+(snap|sc)\b/i.test(text);       // "add me on snap", "my snap is ..."
+}
+
 // returns null if OK, otherwise 'language' | 'info'
 // `recent` = what this player said a moment ago, so a word cannot be sent one piece per message ("fu" then "ck")
 function checkChat(text, recent) {
   if (badLanguage(text)) return 'language';
+  if (mentionsApp(text)) return 'info';
+  if (recent && recent.length && !mentionsApp(recent.join(' ')) && mentionsApp(recent.join(' ') + ' ' + text)) return 'info';
   if (recent && recent.length && !badLanguage(recent.join(' ')) && badLanguage(recent.join(' ') + ' ' + text)) return 'language';
   if (personalInfo(text)) return 'info';
   return null;
 }
-const checkName = text => (badLanguage(text) || personalInfo(text)) ? 'bad' : null;
+const checkName = text => (badLanguage(text) || personalInfo(text) || mentionsApp(text)) ? 'bad' : null;
 
 module.exports = { checkChat, checkName };
