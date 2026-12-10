@@ -141,7 +141,9 @@ function uniqueName(room, base, exceptId) {
 }
 const cleanColor = (c) => (/^#[0-9a-fA-F]{6}$/.test(c) ? c.toLowerCase() : '#ff836e');
 const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
-const pub = (p) => ({ id: p.id, name: p.name, base: p.base, color: p.color, x: p.x, y: p.y, f: p.f, m: p.m, h: p.h });
+// accessories only for these accounts (lowercase account name -> hat). This is where you hand out hats.
+const HATS = { tunafishee: 'tophat' };
+const pub = (p) => ({ id: p.id, name: p.name, base: p.base, color: p.color, x: p.x, y: p.y, f: p.f, m: p.m, h: p.h, s: p.s || 0, hat: p.hat || undefined });
 
 const str = (v, n = 80) => String(v == null ? '' : v).slice(0, n);
 const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -308,7 +310,7 @@ wss.on('connection', (ws, req) => {
           id: nextId++, ws, acct: acctKey, locked: true, admin: !!acct.admin, token: str(m.token),
           base, name: uniqueName(room, base, 0), color: cleanColor(m.color), h: m.h ? 1 : 0,
           x: num(m.x, 0, room.w, room.w / 2), y: num(m.y, 0, room.h, room.h / 2),
-          f: 1, m: 0, lastChat: 0
+          f: 1, m: 0, s: 0, hat: HATS[acctKey] || '', lastChat: 0
         };
         room.players.set(me.id, me);
         const owner = !room.official && acctKey && acctKey === room.creator.toLowerCase();
@@ -324,6 +326,7 @@ wss.on('connection', (ws, req) => {
       me.y = num(m.y, 0, room.h, me.y);
       me.f = m.f === -1 ? -1 : 1;
       me.m = m.m ? 1 : 0;
+      me.s = m.s && !me.m ? 1 : 0;           // sitting (only when standing still)
       room.dirty = true;
     } else if (m.t === 'admin') {
       if (!me.admin) return;
@@ -388,7 +391,7 @@ setInterval(() => {
     if (!room.dirty) continue;
     room.dirty = false;
     const p = [];
-    for (const q of room.players.values()) p.push([q.id, Math.round(q.x), Math.round(q.y), q.f, q.m, q.h]);
+    for (const q of room.players.values()) p.push([q.id, Math.round(q.x), Math.round(q.y), q.f, q.m, q.h, q.s || 0]);
     broadcast(room, { t: 'snap', p });
   }
 }, TICK_MS);
