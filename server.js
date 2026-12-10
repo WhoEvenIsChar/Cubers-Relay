@@ -147,7 +147,7 @@ const given = new Set();            // accounts the admin handed a hat to (lasts
 let hatParty = false;               // admin switch: everyone wears a hat
 const hatOf = p => (p.hatOn !== false && (hatParty || HATS[p.acct] || given.has(p.acct))) ? (HATS[p.acct] || 'tophat') : '';
 const syncHat = (p, room) => { const h = hatOf(p); if (h !== (p.hat || '')) { p.hat = h; broadcast(room, { t: 'hat', id: p.id, hat: h }); } };
-const pub = (p) => ({ id: p.id, name: p.name, base: p.base, color: p.color, x: p.x, y: p.y, f: p.f, m: p.m, h: p.h, s: p.s || 0, hat: p.hat || undefined });
+const pub = (p) => ({ fx: p.fx && Object.keys(p.fx).length ? p.fx : undefined, id: p.id, name: p.name, base: p.base, color: p.color, x: p.x, y: p.y, f: p.f, m: p.m, h: p.h, s: p.s || 0, hat: p.hat || undefined });
 
 const str = (v, n = 80) => String(v == null ? '' : v).slice(0, n);
 const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -335,6 +335,35 @@ wss.on('connection', (ws, req) => {
       room.dirty = true;
     } else if (m.t === 'admin') {
       if (!me.admin) return;
+      if (/^(fx|tp|freeze|announce)$/.test(String(m.cmd))) {                     // fun tools (admin tab)
+        const say = s => send(ws, { t: 'sys', text: s, admin: true }), c = String(m.cmd), who = String(m.name || '').trim().toLowerCase().slice(0, 30);
+        if (c === 'announce') {
+          const text = String(m.text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 140); if (!text) return;
+          for (const r of rooms.values()) broadcast(r, { t: 'announce', text });
+          return say('Sent to everyone online.');
+        }
+        const everyone = who === 'everyone' || who === 'all';
+        const hits = everyone ? [...room.players.values()].filter(p => p !== me) : [...room.players.values()].filter(p => p !== me && (p.acct === who || p.name.toLowerCase() === who));
+        const self = (c === 'fx' && (who === 'me' || who === me.acct || who === me.name.toLowerCase())) ? [me] : [];
+        const targets = self.length ? self : hits;
+        if (!targets.length) return say(who ? 'Nobody named ' + who + ' is in this room.' : 'Type a player name first, or everyone.');
+        if (c === 'tp') {                                    // bring = them to you, goto = you to them
+          if (m.how === 'goto') { const t0 = targets[0]; me.x = t0.x + 70; me.y = t0.y; room.dirty = true; send(ws, { t: 'tp', x: me.x, y: me.y }); return say('Went to ' + t0.name + '.'); }
+          for (const p of targets) { p.x = me.x + (everyone ? (Math.random() - .5) * 400 : 70); p.y = me.y + (everyone ? (Math.random() - .5) * 200 : 0); room.dirty = true; send(p.ws, { t: 'tp', x: p.x, y: p.y }); }
+          return say(everyone ? 'Brought everyone to you.' : 'Brought ' + targets[0].name + ' to you.');
+        }
+        if (c === 'freeze') { for (const p of targets) send(p.ws, { t: 'freeze', ms: 6000 }); return say('Froze ' + (everyone ? 'everyone' : targets[0].name) + ' for a few seconds.'); }
+        const how = String(m.how);          // tiny normal giant rainbow spin hop reset
+        for (const p of targets) {
+          p.fx = p.fx || {};
+          if (how === 'reset') p.fx = {};
+          else if (how === 'tiny') p.fx.z = 0.5; else if (how === 'giant') p.fx.z = 2; else if (how === 'normal') delete p.fx.z;
+          else if (how === 'rainbow' || how === 'spin' || how === 'hop') { const k = { rainbow: 'r', spin: 's', hop: 'h' }[how]; if (everyone || !p.fx[k]) p.fx[k] = 1; else delete p.fx[k]; }
+          else return;
+          broadcast(room, { t: 'fx', id: p.id, fx: p.fx });
+        }
+        return say('Done (' + how + ') on ' + (everyone ? 'everyone here' : targets[0].name) + '.');
+      }
       if (/^(hat|givehat|takehat|party)$/.test(String(m.cmd))) {                    // hat tools (admin tab)
         const say = s => send(ws, { t: 'sys', text: s, admin: true }), c = String(m.cmd), key = String(m.name || '').trim().toLowerCase().slice(0, 30);
         if (c === 'hat') { me.hatOn = !!m.on; syncHat(me, room); send(ws, { t: 'hatstate', hatOn: me.hatOn, party: hatParty }); return say(me.hatOn ? 'Your hat is on.' : 'Your hat is off.'); }

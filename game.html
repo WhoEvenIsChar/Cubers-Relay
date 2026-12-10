@@ -401,11 +401,12 @@ function getTinted(color) {
 }
 
 // Draw a cube with its feet anchored at (x,y). h = drawn height, flip = -1 faces left.
-function drawCube(g, color, frame, x, y, h, flip, hat) {
+function drawCube(g, color, frame, x, y, h, flip, hat, rot) {
   const sheet = getTinted(color);
   const k = h / FRAME_H, w = FRAME_W * k;
   g.save();
   g.translate(x, y);
+  if (rot) { g.translate(0, -h * 0.4); g.rotate(rot); g.translate(0, h * 0.4); }
   if (flip < 0) g.scale(-1, 1);
   g.drawImage(sheet, frame * FRAME_W, 0, FRAME_W, FRAME_H, -w * FEET_X, -h * FEET_Y, w, h);
   const H = hat && HATS[hat], P = HAT_POSE[frame];
@@ -507,7 +508,7 @@ function findSpawn() {
    ===================================================================== */
 const players = new Map();   // id -> {id,name,color,x,y,tx,ty,f,m,bubble,bubbleT,anim}
 const LOCAL = 0;             // local player always lives at id key 'LOCAL' in `self`
-const self = { name: me.name, color: me.color, x: 2500, y: 2500, f: 1, m: 0, sit: 0, sitT: 0, hat: '', bubble: '', bubbleT: 0, id: null, anim: 0, bt: [], bShown: 0, bTotal: 0 };
+const self = { name: me.name, color: me.color, x: 2500, y: 2500, f: 1, m: 0, sit: 0, sitT: 0, hat: '', fx: {}, bubble: '', bubbleT: 0, id: null, anim: 0, bt: [], bShown: 0, bTotal: 0 };
 let inGame = false, chatOpen = false;
 let hideMe = false;
 try { hideMe = localStorage.getItem('cubers_hide') === '1'; } catch (e) {}
@@ -515,6 +516,7 @@ const keys = {};
 let mouseDown = false, mouseX = 0, mouseY = 0;
 
 /* ---------- input ---------- */
+let frozenUntil = 0;
 let lastAct = performance.now(), idleLimit = SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN);
 function wake() { lastAct = performance.now(); idleLimit = SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN); self.sit = 0; }
 for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel']) addEventListener(ev, wake, { passive: true, capture: true });
@@ -606,7 +608,7 @@ const net = {
     switch (m.t) {
       case 'welcome':
         self.id = m.id; players.clear();
-        for (const p of m.players) { if (p.id !== self.id) addPlayer(p); else { adoptLook(p); self.hat = p.hat || ''; } }
+        for (const p of m.players) { if (p.id !== self.id) addPlayer(p); else { adoptLook(p); self.hat = p.hat || ''; self.fx = p.fx || {}; } }
         wake(); hatState.party = !!m.party; hatState.on = m.hatOn !== false;
         curRoom = { id: m.room, official: !!m.official, name: m.serverName, creator: m.creator, owner: !!m.owner, code: m.code, bans: m.bans || [] };
         $('serverTab').hidden = !curRoom.owner;
@@ -615,6 +617,10 @@ const net = {
         updateOnline();
         addLog('', '', 'You joined. Say hi with Enter.', true);
         break;
+      case 'fx': { const p = m.id === self.id ? self : players.get(m.id); if (p) p.fx = m.fx || {}; break; }
+      case 'tp': if (canStand(m.x, m.y)) { self.x = m.x; self.y = m.y; } break;
+      case 'freeze': frozenUntil = performance.now() + (m.ms || 5000); toast('You are frozen!', m.ms || 5000); break;
+      case 'announce': toast(m.text, 7000); addLog('', '', 'Announcement: ' + m.text, true); break;
       case 'hat': { const p = m.id === self.id ? self : players.get(m.id); if (p) p.hat = m.hat || ''; break; }
       case 'hatstate': if ('party' in m) hatState.party = !!m.party; if ('hatOn' in m) hatState.on = !!m.hatOn; if (curTab === 'admin') buildAdmin(); break;
       case 'full': backToMenu('That server is full right now.'); break;
@@ -658,7 +664,7 @@ function adoptLook(p) {
   if (p.base && p.base !== me.name) { me.name = p.base; saveMe(); }   // server replaced a name it doesn't allow
   if (p.name) self.name = p.name;                                                           // may carry a number: "Alice 2"
 }
-function addPlayer(p) { players.set(p.id, { id: p.id, name: p.name, color: p.color, x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f || 1, m: p.m || 0, sit: p.s | 0, sitT: 1, hat: p.hat || '', bubble: '', bubbleT: 0, anim: Math.random(), h: p.h | 0, bt: [], bShown: 0, bTotal: 0 }); }
+function addPlayer(p) { players.set(p.id, { id: p.id, name: p.name, color: p.color, x: p.x, y: p.y, tx: p.x, ty: p.y, f: p.f || 1, m: p.m || 0, sit: p.s | 0, sitT: 1, hat: p.hat || '', fx: p.fx || {}, bubble: '', bubbleT: 0, anim: Math.random(), h: p.h | 0, bt: [], bShown: 0, bTotal: 0 }); }
 let curRoom = null, joinT = { room: '', map: '', code: '' };
 const iconUrls = new Map();
 function iconUrl(color) { let u = iconUrls.get(color); if (!u) { try { u = tintAsset('icon', color).toDataURL(); } catch (e) { u = ''; } iconUrls.set(color, u); } return u; }
@@ -934,6 +940,7 @@ function update(dt, now) {
       if (len > 24 * DPR) { dx = vx / len; dy = vy / len; }
     }
   }
+  if (now < frozenUntil) { dx = 0; dy = 0; }
   const len = Math.hypot(dx, dy);
   let moving = 0;
   if (len > 0) {
@@ -1125,10 +1132,12 @@ function render(now) {
     const sx = (p.x - camX) * zoom, sy = (p.y - camY) * zoom;
     if (sx < -200 || sy < -300 || sx > W + 200 || sy > H + 200) continue;
     // shadow
-    drawShadow(ctx, sx + 0.07 * CUBE_W * zoom * p.fl, sy - 3 * zoom, 52 * zoom, 15 * zoom);
+    drawShadow(ctx, sx + 0.07 * CUBE_W * zoom * p.fl, sy - 3 * zoom, 52 * zoom * ((p.fx && p.fx.z) || 1), 15 * zoom * ((p.fx && p.fx.z) || 1));
     const fr = p.sit && !p.m ? sitFrame(p.sitT) : p.anim > 0 || (p.m && isSelf) ? 1 + (Math.floor(p.anim) % 6) : 0;
-    drawCube(ctx, p.color, fr, sx, sy, CUBE_H * zoom, p.f || 1, p.hat);
-    drawLabel(ctx, p, sx, sy - (p.hat ? 38 * zoom : 0), isSelf, now);
+    const fx = p.fx || {}, z = fx.z || 1, hop = fx.h ? Math.abs(Math.sin(now / 130)) * 0.3 * CUBE_H * zoom * z : 0;
+    const col = fx.r ? PALETTE[(Math.floor(now / 160) + (p.id | 0)) % PALETTE.length] : p.color;
+    drawCube(ctx, col, fr, sx, sy - hop, CUBE_H * zoom * z, p.f || 1, p.hat, fx.s ? now / 220 : 0);
+    drawLabel(ctx, p, sx, sy - hop - (z - 1) * CUBE_H * zoom - (p.hat ? 38 * zoom * z : 0), isSelf, now);
   }
   while (oi < mapObjs.length) drawObj(mapObjs[oi++]);
   drawArrows(now);
@@ -1423,34 +1432,44 @@ function buildServer() {
 
 /* ---- admin tab: ban / unban / kick ---- */
 const hatState = { on: true, party: false };
+let adminSec = 'mod', adminWho = '';
 function buildAdmin() {
   const box = $('dAdmin'); box.innerHTML = '';
   if (!isAdmin) return;
-  const nm = field('Player name', 'text', 14), why = field('Reason (optional)', 'text', 80);
-  const act = cmd => () => {
-    const name = nm.value.trim(); if (name.length < 3) { note('Type a player name first.'); return; }
-    if (cmd === 'ban' && !confirmBan(name)) return;
-    net.send({ t: 'admin', cmd, name, reason: why.value.trim() });
-  };
-  let armed = '';
-  const confirmBan = name => { if (armed === name) { armed = ''; ban.textContent = 'Ban'; return true; } armed = name; ban.textContent = 'Really ban?'; return false; };
-  const kick = el('button', { className: 'sm', textContent: 'Kick' }), ban = el('button', { className: 'sm', textContent: 'Ban' }), unban = el('button', { className: 'sm', textContent: 'Unban' });
-  kick.onclick = act('kick'); ban.onclick = act('ban'); unban.onclick = act('unban');
-  const give = el('button', { className: 'sm', textContent: 'Give hat' }), take = el('button', { className: 'sm', textContent: 'Take hat' });
-  const hatAct = cmd => () => { const name = nm.value.trim(); if (name.length < 3) { note('Type a player name first.'); return; } net.send({ t: 'admin', cmd, name }); };
-  give.onclick = hatAct('givehat'); take.onclick = hatAct('takehat');
-  nm.addEventListener('input', () => { armed = ''; ban.textContent = 'Ban'; });
-  const swt = (label, on, fn) => { const b = el('button', { className: 'sm' + (on ? ' main' : ''), textContent: on ? 'On' : 'Off' }); b.onclick = fn; return el('div', { className: 'tog' }, el('span', { textContent: label }), b); };
-  box.append(el('div', { className: 'lbl2', textContent: 'Hats' }),
-    swt('My hat', hatState.on, () => { hatState.on = !hatState.on; store.set('cubers_hatoff', !hatState.on); net.send({ t: 'admin', cmd: 'hat', on: hatState.on }); buildAdmin(); }),
-    swt('Hat party (everyone)', hatState.party, () => { hatState.party = !hatState.party; net.send({ t: 'admin', cmd: 'party', on: hatState.party }); buildAdmin(); }));
-  box.append(el('div', { className: 'lbl2', textContent: 'In this room' }));
-  const here = el('div', { className: 'chips' });
+  const nm = field('Player name (or everyone)', 'text', 14);
+  nm.value = adminWho || ''; nm.addEventListener('input', () => { adminWho = nm.value; armed = ''; if (ban) ban.textContent = 'Ban'; });
+  let armed = '', ban = null;
+  const btn = (txt, fn, cls) => { const b = el('button', { className: 'sm' + (cls ? ' ' + cls : ''), textContent: txt }); b.onclick = fn; return b; };
+  const need = () => { const name = nm.value.trim(); if (name.length < 3 && name.toLowerCase() !== 'me') { note('Type a player name first.'); return ''; } return name; };
+  const send = (o, name) => { const n = name === undefined ? need() : name; if (n === '') return; net.send(Object.assign({ t: 'admin', name: n }, o)); };
+  // sections
+  const secs = [['mod', 'Moderate'], ['fun', 'Fun'], ['hats', 'Hats']];
+  box.append(el('div', { className: 'chips' }, ...secs.map(([k, l]) => btn(l, () => { adminSec = k; buildAdmin(); }, adminSec === k ? 'main' : ''))));
+  // who: shared by every section
   const names = [...players.values()].map(p => p.name).filter(n => n && n !== me.name);
-  if (!names.length) here.append(el('div', { className: 'empty', textContent: 'Nobody else is here.' }));
-  for (const n of names) { const c = el('button', { className: 'sm', textContent: n }); c.onclick = () => { nm.value = n; nm.dispatchEvent(new Event('input')); }; here.append(c); }
-  box.append(here, el('div', { className: 'lbl2', textContent: 'Do something' }), nm, why, el('div', { className: 'row' }, kick, ban, unban), el('div', { className: 'row' }, give, take),
-    el('div', { className: 'meSub', textContent: 'Kick sends them out, but they can come back. Ban locks the account until you unban it. Given hats last until the server restarts.' }));
+  box.append(el('div', { className: 'lbl2', textContent: 'Who' }), nm);
+  if (names.length) box.append(el('div', { className: 'chips' }, ...names.map(n => btn(n, () => { nm.value = n; adminWho = n; armed = ''; if (ban) ban.textContent = 'Ban'; }))));
+  const row = (...b) => el('div', { className: 'chips' }, ...b);
+  if (adminSec === 'mod') {
+    const why = field('Reason (optional)', 'text', 80);
+    ban = btn('Ban', () => { const name = need(); if (!name) return; if (armed !== name) { armed = name; ban.textContent = 'Really ban?'; return; } armed = ''; ban.textContent = 'Ban'; net.send({ t: 'admin', cmd: 'ban', name, reason: why.value.trim() }); });
+    box.append(why, row(btn('Kick', () => send({ cmd: 'kick', reason: why.value.trim() })), ban, btn('Unban', () => send({ cmd: 'unban' }))),
+      el('div', { className: 'meSub', textContent: 'Kick sends them to the door, and they can come back. Ban locks the account until you unban it.' }));
+  } else if (adminSec === 'fun') {
+    const fx = (how, txt) => btn(txt, () => send({ cmd: 'fx', how }));
+    box.append(el('div', { className: 'lbl2', textContent: 'Make them' }), row(fx('tiny', 'Tiny'), fx('normal', 'Normal'), fx('giant', 'Giant')),
+      row(fx('rainbow', 'Rainbow'), fx('spin', 'Spin'), fx('hop', 'Hop'), fx('reset', 'Reset')),
+      el('div', { className: 'lbl2', textContent: 'Move them' }), row(btn('Freeze', () => send({ cmd: 'freeze' })), btn('Bring to me', () => send({ cmd: 'tp', how: 'bring' })), btn('Go to them', () => send({ cmd: 'tp', how: 'goto' }))));
+    const ann = field('Announcement to everyone online', 'text', 140);
+    box.append(el('div', { className: 'lbl2', textContent: 'Announce' }), ann, row(btn('Send', () => { const text = ann.value.trim(); if (!text) return; net.send({ t: 'admin', cmd: 'announce', text }); ann.value = ''; }, 'main')),
+      el('div', { className: 'meSub', textContent: 'Type "me" to try an effect on yourself. Effects last until the person leaves.' }));
+  } else {
+    const swt = (label, on, fn) => { const b = btn(on ? 'On' : 'Off', fn, on ? 'main' : ''); return el('div', { className: 'tog' }, el('span', { textContent: label }), b); };
+    box.append(swt('My hat', hatState.on, () => { hatState.on = !hatState.on; store.set('cubers_hatoff', !hatState.on); net.send({ t: 'admin', cmd: 'hat', on: hatState.on }); buildAdmin(); }),
+      swt('Hat party (everyone)', hatState.party, () => { hatState.party = !hatState.party; net.send({ t: 'admin', cmd: 'party', on: hatState.party }); buildAdmin(); }),
+      row(btn('Give hat', () => send({ cmd: 'givehat' })), btn('Take hat', () => send({ cmd: 'takehat' }))),
+      el('div', { className: 'meSub', textContent: 'Given hats last until the server restarts.' }));
+  }
 }
 
 /* ---- servers ---- */
