@@ -526,7 +526,16 @@ setInterval(() => {
   if (!self.sit && !self.m && now - lastAct > idleLimit) { self.sit = 1; self.sitT = 0; }
   net.tick(now);
 }, 1000);
-for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel']) addEventListener(ev, wake, { passive: true, capture: true });
+// Being active keeps you from sitting down; only walking (or clicking the game to walk) makes a sitting cube stand up.
+// Modifier keys (Windows, Ctrl, Alt, Shift...) and typing in chat do not stand you up.
+function poke() { lastAct = performance.now(); idleLimit = SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN); }
+addEventListener('keydown', e => {
+  if (/^(Shift|Control|Alt|AltGraph|Meta|OS|CapsLock|NumLock|ContextMenu)$/.test(e.key)) return;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
+  if (!typing && /^(w|a|s|d|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/i.test(e.key)) wake(); else poke();
+}, { passive: true, capture: true });
+for (const ev of ['pointerdown', 'touchstart']) addEventListener(ev, e => { if (e.target === cv) wake(); else poke(); }, { passive: true, capture: true });
+addEventListener('wheel', poke, { passive: true, capture: true });
 addEventListener('keydown', e => {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target !== chatIn) return;
   if (!titleEl.classList.contains('hidden') || !$('modal').classList.contains('hidden')) return;     // a menu is open
