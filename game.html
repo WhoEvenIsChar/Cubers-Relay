@@ -470,7 +470,9 @@ async function loadMap(id) {
   const man = JSON.parse(new TextDecoder().decode(files['map.json']));
   const bottom = await loadImg(files['bottom.png']), col = await loadImg(files['collision.png']);
   const objs = [];
-  for (const o of man.objects || []) { if (files[o.file]) objs.push({ img: await loadImg(files[o.file]), x: o.x, y: o.y, w: o.w, h: o.h, depth: o.depth }); }
+  const list = (man.objects || []).filter(o => files[o.file]);
+  const imgs = await Promise.all(list.map(o => loadImg(files[o.file])));            // decode all the pictures at once
+  list.forEach((o, i) => objs.push({ img: imgs[i], x: o.x, y: o.y, w: o.w, h: o.h, depth: o.depth }));
   objs.sort((a, b) => a.depth - b.depth);
   const tracks = [];
   for (const t of man.music || []) if (files[t.file]) tracks.push({ url: URL.createObjectURL(new Blob([files[t.file]], { type: 'audio/mpeg' })), title: t.title || 'Untitled', artist: t.artist || '', gain: Math.max(0, Math.min(1, t.gain == null ? 1 : t.gain)) });
