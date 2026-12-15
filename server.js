@@ -485,4 +485,8 @@ setInterval(() => {
   }
 }, 25000);
 
+// one bad message must never take everybody offline: log it and keep the server running
+process.on('uncaughtException', e => console.log('uncaught:', e && e.stack || e));
+process.on('unhandledRejection', e => console.log('unhandled:', e && e.stack || e));
+
 server.listen(PORT, () => console.log('Cubers server listening on ' + PORT));
