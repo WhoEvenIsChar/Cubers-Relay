@@ -349,7 +349,7 @@ function tintAsset(name, color) {
 function tintPixels(sheetData, color) {
   const [cr, cg, cb] = hexToRgb(color);
   const lum = 0.3 * cr + 0.59 * cg + 0.11 * cb;
-  const oc = lum < 70 ? [cr * 0.35, cg * 0.35, cb * 0.35] : [cr * 0.3, cg * 0.3, cb * 0.3];
+  const oc = lum < 70 ? [cr + (255 - cr) * 0.75, cg + (255 - cg) * 0.75, cb + (255 - cb) * 0.75] : [cr * 0.3, cg * 0.3, cb * 0.3];   // very dark cubes get a light outline so their face and legs still show
   const out = new ImageData(sheetData.width, sheetData.height), s = sheetData.data, d = out.data;
   const dx = FILL[0] - OUTLINE[0], dy = FILL[1] - OUTLINE[1], dz = FILL[2] - OUTLINE[2], inv = 1 / (dx * dx + dy * dy + dz * dz);
   for (let i = 0; i < s.length; i += 4) {
@@ -378,7 +378,7 @@ function getTinted(color) {
   const s = sheetData.data, d = out.data;
   // outline = a darker shade of the chosen color (so green cubes get a dark green outline)
   const lum = 0.3 * cr + 0.59 * cg + 0.11 * cb;
-  const oc = lum < 70 ? [cr * 0.35, cg * 0.35, cb * 0.35] : [cr * 0.3, cg * 0.3, cb * 0.3];
+  const oc = lum < 70 ? [cr + (255 - cr) * 0.75, cg + (255 - cg) * 0.75, cb + (255 - cb) * 0.75] : [cr * 0.3, cg * 0.3, cb * 0.3];   // very dark cubes get a light outline so their face and legs still show
   const dx = FILL[0] - OUTLINE[0], dy = FILL[1] - OUTLINE[1], dz = FILL[2] - OUTLINE[2];
   const inv = 1 / (dx * dx + dy * dy + dz * dz);
   for (let i = 0; i < s.length; i += 4) {
