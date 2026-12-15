@@ -606,7 +606,7 @@ const net = {
     this.ws = ws;
     ws.onopen = () => {
       this.tries = 0; this.everConnected = true;
-      this.send({ t: 'join', room: joinT.room, map: joinT.map, code: joinT.code || undefined, token: acct ? acct.token : undefined, name: me.name, color: me.color, h: hideMe ? 1 : 0, hatoff: store.get('cubers_hatoff', false) ? 1 : 0, petoff: store.get('cubers_petoff', false) ? 1 : 0, x: Math.round(self.x), y: Math.round(self.y) });
+      this.send({ t: 'join', room: joinT.room, map: joinT.map, code: joinT.code || undefined, token: acct ? acct.token : undefined, name: me.name, color: me.color, h: hideMe ? 1 : 0, hatoff: store.get('cubers_hatoff', true) ? 1 : 0, petoff: store.get('cubers_petoff', true) ? 1 : 0, x: Math.round(self.x), y: Math.round(self.y) });
     };
     ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (_) { return; } this.onMsg(m); };
     ws.onclose = () => {
