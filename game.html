@@ -192,6 +192,7 @@
   #toast canvas { display:block; }
   #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
   #status { display:none !important; }
+.rowS span.pctV{width:48px;text-align:right;font-size:15px;opacity:.7}
 </style>
 </head>
 <body>
@@ -1429,10 +1430,13 @@ function passModal() {
   });
 }
 
-function slider(label, key) {
-  const r = el('input', { type: 'range', min: 0, max: 100, value: Math.round(settings[key] * 100) });
-  r.oninput = () => { settings[key] = r.value / 100; saveSettings(); if (key === 'music') music.refreshMute(); if (key === 'sfx' && audio.bus) audio.bus.gain.value = 0.5 * settings.sfx; };
-  return el('div', { className: 'rowS' }, el('span', { textContent: label }), r);
+function slider(label, key, maxPct) {
+  maxPct = maxPct || 100;
+  const r = el('input', { type: 'range', min: 0, max: maxPct, value: Math.min(maxPct, Math.round(settings[key] * 100)) }), v = el('span', { className: 'pctV', textContent: '' });
+  const show = () => { v.textContent = maxPct > 100 ? Math.round(r.value) + '%' : ''; };
+  r.oninput = () => { settings[key] = r.value / 100; saveSettings(); show(); if (key === 'music') music.refreshMute(); if (key === 'sfx' && audio.bus) audio.bus.gain.value = 0.5 * settings.sfx; };
+  show();
+  return el('div', { className: 'rowS' }, el('span', { textContent: label }), r, ...(maxPct > 100 ? [v] : []));
 }
 function toggle(label, key) {
   const b = el('button', { className: 'sm' }); const d = () => { b.textContent = settings[key] ? 'On' : 'Off'; b.classList.toggle('main', settings[key]); };
@@ -1444,7 +1448,7 @@ function toggle(label, key) {
 function buildMe() {
   const box = $('meSettings'); box.innerHTML = '';
   $('meName').textContent = acct ? acct.name : '';
-  box.append(slider('Music', 'music'), slider('Effects', 'sfx'), toggle('Chat bubbles', 'bubbles'), toggle('Name tags', 'tags'));
+  box.append(slider('Music', 'music', 300), slider('Effects', 'sfx'), toggle('Chat bubbles', 'bubbles'), toggle('Name tags', 'tags'));
   const pw = el('button', { className: 'sm', textContent: 'Change passcode' }), out = el('button', { className: 'sm', textContent: 'Log out' });
   pw.onclick = passModal;
   out.onclick = async () => { await logout(); backToMenu(''); };
