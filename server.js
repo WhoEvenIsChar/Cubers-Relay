@@ -303,13 +303,13 @@ wss.on('connection', (ws, req) => {
         else { send(ws, v && v.err === 'banned' ? { t: 'closed', why: 'banned' } : { t: 'login' }); ws.close(); return; }   // an account is needed to play
         if (!r.official) {                                  // a player-made server: the code (case matters) lets you in; its creator walks right in
           const creator = acct && acct.name.toLowerCase() === r.creator.toLowerCase();
-          if (!creator) {
+          if (!creator && !acct.admin) {                   // admins walk into any player server, no code needed
             if (!hit(ip, 'code', +process.env.CODE_LIMIT || 10, 60000)) { send(ws, { t: 'badcode', slow: true }); ws.close(); return; }
             if (String(m.code == null ? '' : m.code) !== r.code) { send(ws, { t: 'badcode' }); ws.close(); return; }
           }
         }
-        if (r.bans && r.bans.has(acct.name.toLowerCase())) { send(ws, { t: 'closed', why: 'roombanned' }); ws.close(); return; }
-        if (r.players.size >= r.max) { send(ws, { t: 'full' }); ws.close(); return; }
+        if (!acct.admin && r.bans && r.bans.has(acct.name.toLowerCase())) { send(ws, { t: 'closed', why: 'roombanned' }); ws.close(); return; }
+        if (!acct.admin && r.players.size >= r.max) { send(ws, { t: 'full' }); ws.close(); return; }
         const base = acct.name;
         if (ws.readyState !== 1) return;
         const acctKey = acct.name.toLowerCase();

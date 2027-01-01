@@ -1337,10 +1337,10 @@ function renderServers() {
   if (!lobby.servers.length) box.innerHTML = '<div class="empty">No player servers yet. Make the first one!</div>';
   for (const v of lobby.servers) {
     const here = !!(curRoom && curRoom.id === v.id);
-    const d = row('mapBtn' + (here ? ' sel' : ''), () => { if (here) { closeDrawer(); return; } sel = { room: v.id, map: v.map, code: '', priv: true, name: v.name }; $('codeIn').value = ''; $('codeIn').placeholder = 'Code for ' + v.name; note(''); $('codeIn').focus(); });
+    const d = row('mapBtn' + (here ? ' sel' : ''), () => { if (here) { closeDrawer(); return; } sel = { room: v.id, map: v.map, code: '', priv: true, name: v.name }; if (isAdmin) { note(''); joinSel(); return; } $('codeIn').value = ''; $('codeIn').placeholder = 'Code for ' + v.name; note(''); $('codeIn').focus(); });
     d.innerHTML = '<span><b></b><small></small></span><span class="cnt"></span>';
     d.querySelector('b').textContent = v.name;
-    d.querySelector('small').textContent = here ? 'you are here' : 'by ' + v.creator + ' - ' + v.mapTitle;
+    d.querySelector('small').textContent = here ? 'you are here' : 'by ' + v.creator + ' - ' + v.mapTitle + (isAdmin ? ' - tap to join' : '');
     d.querySelector('.cnt').textContent = v.players + '/' + v.max;
     box.appendChild(d);
   }
