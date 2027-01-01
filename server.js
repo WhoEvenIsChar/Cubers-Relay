@@ -319,7 +319,7 @@ wss.on('connection', (ws, req) => {
           id: nextId++, ws, acct: acctKey, locked: true, admin: !!acct.admin, token: str(m.token),
           base, name: base, color: cleanColor(m.color), h: m.h ? 1 : 0,
           x: num(m.x, 0, room.w, room.w / 2), y: num(m.y, 0, room.h, room.h / 2),
-          f: 1, m: 0, s: 0, hat: '', pet: '', hatOn: !m.hatoff, petOn: !m.petoff, lastChat: 0, lastMove: Date.now(), lx: 0, ly: 0, legacy: true, idleMs: SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN)
+          f: 1, m: 0, s: 0, hat: '', pet: '', hatOn: m.hatoff == null ? !HATS[acctKey] : !m.hatoff, petOn: m.petoff == null ? !PETS[acctKey] : !m.petoff, lastChat: 0, lastMove: Date.now(), lx: 0, ly: 0, legacy: true, idleMs: SIT_MIN + Math.random() * (SIT_MAX - SIT_MIN)
         };
         me.lx = me.x; me.ly = me.y;
         me.hat = hatOf(me); me.pet = petOf(me);
